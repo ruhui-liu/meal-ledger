@@ -1462,6 +1462,31 @@
       "photos": [
         "media/receipts/mwyqxrsq37g4p.jpg"
       ]
+    },
+    {
+      "id": "b_mxg19ohp8yzg",
+      "kind": "meal",
+      "date": "2026-12-09",
+      "meal": "晚餐",
+      "title": "火焰山",
+      "currency": "CNY",
+      "amount": 743.43,
+      "payer": "zq",
+      "method": "支付宝",
+      "split": {
+        "mode": "equal",
+        "members": [
+          "rh",
+          "t",
+          "zq",
+          "b",
+          "m_mw3stf0yk8j3"
+        ]
+      },
+      "note": "",
+      "createdAt": "2026-12-09T11:16:57.275Z",
+      "createdBy": "rh",
+      "updatedAt": "2026-12-09T11:16:57.275Z"
     }
   ],
   "payments": [
@@ -1545,5 +1570,5 @@
       "creditCurrency": "JPY"
     }
   ],
-  "updatedAt": "2026-11-27T08:55:43.694Z"
+  "updatedAt": "2026-12-09T11:17:21.079Z"
 }
