@@ -1487,6 +1487,28 @@
       "createdAt": "2026-12-09T11:16:57.275Z",
       "createdBy": "rh",
       "updatedAt": "2026-12-09T11:16:57.275Z"
+    },
+    {
+      "id": "b_mxiifi59tz5c",
+      "kind": "meal",
+      "date": "2026-12-11",
+      "meal": "午餐",
+      "title": "九年食班",
+      "currency": "JPY",
+      "amount": 3580,
+      "payer": "zq",
+      "method": "支付宝",
+      "split": {
+        "mode": "equal",
+        "members": [
+          "rh",
+          "zq"
+        ]
+      },
+      "note": "",
+      "createdAt": "2026-12-11T04:52:54.812Z",
+      "createdBy": "rh",
+      "updatedAt": "2026-12-11T04:52:54.812Z"
     }
   ],
   "payments": [
@@ -1570,5 +1592,5 @@
       "creditCurrency": "JPY"
     }
   ],
-  "updatedAt": "2026-12-09T11:17:21.079Z"
+  "updatedAt": "2026-12-11T04:53:08.971Z"
 }
