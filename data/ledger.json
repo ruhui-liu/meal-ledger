@@ -1509,6 +1509,29 @@
       "createdAt": "2026-12-11T04:52:54.812Z",
       "createdBy": "rh",
       "updatedAt": "2026-12-11T04:52:54.812Z"
+    },
+    {
+      "id": "b_mxuufcvnc4vz",
+      "kind": "meal",
+      "date": "2026-12-18",
+      "meal": "早餐",
+      "title": "肉蟹煲",
+      "currency": "CNY",
+      "amount": 350,
+      "payer": "zq",
+      "method": "微信支付",
+      "split": {
+        "mode": "equal",
+        "members": [
+          "rh",
+          "t",
+          "zq"
+        ]
+      },
+      "note": "",
+      "createdAt": "2026-12-19T20:01:57.489Z",
+      "createdBy": "rh",
+      "updatedAt": "2026-12-19T20:01:57.489Z"
     }
   ],
   "payments": [
@@ -1592,5 +1615,5 @@
       "creditCurrency": "JPY"
     }
   ],
-  "updatedAt": "2026-12-11T04:53:08.971Z"
+  "updatedAt": "2026-12-19T20:01:58.140Z"
 }
