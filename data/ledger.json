@@ -1556,6 +1556,31 @@
       "createdAt": "2026-12-21T10:52:58.528Z",
       "createdBy": "rh",
       "updatedAt": "2026-12-21T10:52:58.528Z"
+    },
+    {
+      "id": "b_mxyt61hwugjg",
+      "kind": "meal",
+      "date": "2026-12-21",
+      "meal": "其他",
+      "title": "妇联5 电影",
+      "currency": "JPY",
+      "amount": 9000,
+      "payer": "rh",
+      "method": "刷卡",
+      "split": {
+        "mode": "equal",
+        "members": [
+          "rh",
+          "t",
+          "zq",
+          "b",
+          "m_mw3stf0yk8j3"
+        ]
+      },
+      "note": "",
+      "createdAt": "2026-12-22T14:37:47.924Z",
+      "createdBy": "rh",
+      "updatedAt": "2026-12-22T14:37:47.924Z"
     }
   ],
   "payments": [
@@ -1639,5 +1664,5 @@
       "creditCurrency": "JPY"
     }
   ],
-  "updatedAt": "2026-12-22T14:36:24.897Z"
+  "updatedAt": "2026-12-22T14:37:52.391Z"
 }
