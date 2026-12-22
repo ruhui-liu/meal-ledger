@@ -1532,6 +1532,30 @@
       "createdAt": "2026-12-19T20:01:57.489Z",
       "createdBy": "rh",
       "updatedAt": "2026-12-19T20:01:57.489Z"
+    },
+    {
+      "id": "b_mxx5p2cjp0zw",
+      "kind": "meal",
+      "date": "2026-12-21",
+      "meal": "晚餐",
+      "title": "李厨 上野店",
+      "currency": "JPY",
+      "amount": 11660,
+      "payer": "zq",
+      "method": "支付宝",
+      "split": {
+        "mode": "equal",
+        "members": [
+          "rh",
+          "zq",
+          "b",
+          "m_mw3stf0yk8j3"
+        ]
+      },
+      "note": "",
+      "createdAt": "2026-12-21T10:52:58.528Z",
+      "createdBy": "rh",
+      "updatedAt": "2026-12-21T10:52:58.528Z"
     }
   ],
   "payments": [
@@ -1615,5 +1639,5 @@
       "creditCurrency": "JPY"
     }
   ],
-  "updatedAt": "2026-12-19T20:01:58.140Z"
+  "updatedAt": "2026-12-22T14:36:24.897Z"
 }
