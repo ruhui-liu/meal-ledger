@@ -14,7 +14,9 @@ import {
 import { apportion, minorUnits, parseNum, roundCur } from '../calc'
 import type { Preferences, EditorOptions } from '../context'
 import { getConfig, getSnapshot } from '../store'
-import { bookKey, usesLegacy } from '../storage/config'
+import { bookKey, tr, usesLegacy } from '../storage/config'
+import { together } from '../together/contract'
+import { currentUser } from '../together/api'
 import { equal } from '../storage/changes'
 import { isSafeId, isSafeImage } from '../validation'
 
@@ -322,7 +324,11 @@ const db = () => (draftStore ??= createStore('onigiri-drafts', 'entries'))
 function oldKey() {
   return 'fz.draft' + (getConfig().ledger ? ':' + getConfig().ledger : '')
 }
-export const draftKey = () => bookKey(getConfig())
+export function draftKey() {
+  if (!together) return bookKey(getConfig())
+  const account = currentUser()
+  return account ? 'shared:' + JSON.stringify([account.id, account.memberId]) : ''
+}
 
 // Drafts can contain unfinished calculations, but a malformed browser cache
 // must not prevent the user from opening a new expense.
@@ -366,12 +372,14 @@ export async function loadDraft(
   bills: readonly Pick<Bill, 'id'>[] = getSnapshot().data.bills,
 ): Promise<Form | null> {
   await drafts
+  if (together && (!key || key !== draftKey())) return null
   let draft: Draft | undefined
   try {
     draft = await get<Draft>(key, db())
   } catch {
     /* legacy localStorage remains available */
   }
+  if (together && key !== draftKey()) return null
   if (draft) {
     // Saving the ledger and removing its draft use separate databases. A
     // reload in between must neither resurrect a saved bill nor lose a failed one.
@@ -385,7 +393,7 @@ export async function loadDraft(
     }
     return draft.f ? checkedDraft({ ...defaults, ...draft.f }) : null
   }
-  if (key !== draftKey() || !usesLegacy(getConfig())) return null
+  if (together || key !== draftKey() || !usesLegacy(getConfig())) return null
   const old = read<OldDraft | null>(oldKey(), null)
   if (!old?.f?.split || !Number.isFinite(old.at) || Date.now() - old.at >= life) return null
   const { split, rate, payer, payerIds, multiPay, payerAmt, rateSource, amount, ...fields } = old.f
@@ -434,10 +442,13 @@ let drafts = Promise.resolve()
 export function updateDraft(key: string, form?: Form, billId?: string) {
   // Honor event order so a final removal always follows any pending writes.
   const next = drafts.then(async () => {
+    if (together && (!key || key !== draftKey())) {
+      throw new Error(tr('登录账号已切换，请重新打开。', 'Account changed. Please reopen the form.'))
+    }
     if (billId) await submitDraft(key, form, billId)
     else if (form) await set(key, { f: form, at: Date.now() }, db())
     else await del(key, db())
-    if (key === draftKey() && usesLegacy(getConfig())) localStorage.removeItem(oldKey())
+    if (!together && key === draftKey() && usesLegacy(getConfig())) localStorage.removeItem(oldKey())
   })
   drafts = next.catch(() => {})
   return next

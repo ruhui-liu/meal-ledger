@@ -1,3 +1,5 @@
+import { together } from './together/contract'
+import { currentUser, siteOnline } from './together/api'
 import { useUpdate } from './updates'
 import { navigateTo, usePageNavigation } from './sheetNavigation'
 import { parsePreferences } from './preferences'
@@ -9,6 +11,7 @@ import {
   ChartNoAxesCombined,
   Settings,
   Search,
+  QrCode,
   UserRound,
   CloudCheck,
   CloudOff,
@@ -106,9 +109,9 @@ function NavItem({ extra, children }: { extra: ReactNode; children: ReactNode })
 }
 export function StatusButton() {
   const { tr, state, show } = useApp()
-  const [online, setOnline] = useState(navigator.onLine)
+  const [online, setOnline] = useState(together ? siteOnline() : navigator.onLine)
   useEffect(() => {
-    const update = () => setOnline(navigator.onLine)
+    const update = () => setOnline(together ? siteOnline() : navigator.onLine)
     window.addEventListener('offline', update)
     window.addEventListener('online', update)
     return () => {
@@ -157,11 +160,13 @@ export function StatusButton() {
   )
 }
 function Header() {
-  const { tr, go, show, me, member, page } = useApp()
+  const { tr, go, show, me, member, page, state } = useApp()
+  const owner = together && currentUser()?.role === 'owner'
+  const requests = state.requests || 0
   const profile = tr('我的身份', 'My profile') + (me ? ' · ' + member(me).name : '')
   return (
     <>
-      <header className="topbar">
+      <header className={together ? 'topbar together-bar' : 'topbar'}>
         <div className="wrap top-inner">
           <a
             href="#/"
@@ -176,6 +181,13 @@ function Header() {
           </a>
           <Nav />
           <div className="header-tools">
+            {owner && (
+              <button type="button" className="invite-shortcut" onClick={() => show({ kind: 'sync' })}>
+                <QrCode size={17} />
+                <span>{requests ? tr('申请', 'Review') : tr('邀请', 'Invite')}</span>
+                {requests > 0 && <b>{requests}</b>}
+              </button>
+            )}
             <StatusButton />
             <span className="header-divider" />
             <IconButton
@@ -196,7 +208,7 @@ function Header() {
               className="profile"
               aria-label={profile}
               title={profile}
-              onClick={() => show({ kind: 'identity' })}
+              onClick={() => show({ kind: together ? 'sync' : 'identity' })}
             >
               {me ? <Avatar id={me} size={35} /> : <UserRound size={19} />}
             </button>
@@ -251,7 +263,16 @@ export function App() {
   }
   const show = useCallback(
     (panel: Panel) => {
-      if (!Store.canWrite() && ['editor', 'member'].includes(panel.kind)) {
+      if (
+        together &&
+        (['identity', 'books'].includes(panel.kind) ||
+          (currentUser()?.role !== 'owner' && ['member', 'methods', 'backup'].includes(panel.kind)))
+      ) {
+        panel = { kind: 'sync' }
+      } else if (together && !Store.canWrite() && ['editor', 'member'].includes(panel.kind)) {
+        void Store.refresh()
+        return
+      } else if (!Store.canWrite() && ['editor', 'member'].includes(panel.kind)) {
         toast(
           readText('fz.lang') === 'en'
             ? 'Read-only ledger. Connect to write or use a local copy.'
@@ -285,7 +306,10 @@ export function App() {
   }
   useEffect(() => {
     document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en'
-    document.title = lang === 'zh' ? pages[page].zh + ' · 饭团记' : pages[page].en + ' · Onigiri'
+    document.title =
+      lang === 'zh'
+        ? pages[page].zh + (together ? ' · 饭团记 · 一起记' : ' · 饭团记')
+        : pages[page].en + (together ? ' · Onigiri · Together' : ' · Onigiri')
   }, [lang, page])
   const scope = JSON.stringify([
     Store.getConfig().owner,
@@ -318,7 +342,7 @@ export function App() {
       if (
         !blocked &&
         document.visibilityState === 'visible' &&
-        navigator.onLine &&
+        (together ? siteOnline() : navigator.onLine) &&
         now.mode !== 'local' &&
         !now.pending &&
         now.lastSync &&
@@ -339,7 +363,10 @@ export function App() {
       const [path, query] = location.hash.replace(/^#\/?/, '').split('?')
       const [route, id] = path.split('/')
       const params = new URLSearchParams(query)
-      if (route === 'history' || route === 'search' || route === 'members') {
+      if (together && (route === 'invite' || route === 'sync')) {
+        show({ kind: 'sync' })
+        history.replaceState(null, '', link(pageFromHash()))
+      } else if (route === 'history' || route === 'search' || route === 'members') {
         show({ kind: route })
         history.replaceState(null, '', link(pageFromHash()))
       } else if (route === 'add' || route === 'pay' || route === 'edit') {
@@ -441,12 +468,21 @@ export function App() {
           <div className="notice error sync-notice">
             <CircleAlert size={17} />
             <span>{state.error}</span>
-            <button type="button" className="text-btn" onClick={() => show({ kind: 'sync' })}>
-              {tr('处理', 'Review')}
+            <button
+              type="button"
+              className="text-btn"
+              onClick={() => (together ? void Store.refresh() : show({ kind: 'sync' }))}
+            >
+              {together ? tr('重新加载', 'Retry') : tr('处理', 'Review')}
             </button>
           </div>
         ) : null}
-        {!state.loaded ? (
+        {!state.loaded && state.status === 'error' && together ? (
+          <div className="loading">
+            <CloudOff size={24} />
+            {tr('未能打开共享账本', 'Could not open the shared ledger')}
+          </div>
+        ) : !state.loaded ? (
           <div className="loading" role="status">
             <Spinner size={26} />
             {tr('正在打开账本…', 'Opening ledger…')}

@@ -7,6 +7,7 @@ import { allEntries, isBill, meals, normalized, number, other, prettyDate, unit 
 import type { Bill, Currency } from '../types'
 import { Choice, FaceName, IconButton } from '../components/ui'
 import { manualRate, readAmount, type Form, type Patch } from './form'
+import { canManageLedger } from './SharedAccess'
 export type FormFields = { f: Form; patch: Patch }
 
 export function AmountField({
@@ -360,6 +361,14 @@ export function PersonChoice({
 }) {
   const { tr, show } = useApp()
   const all = [...new Set([...ids, value].filter(Boolean))]
+  const manage = canManageLedger()
+  if (!manage && !all.length)
+    return (
+      <div className="field">
+        <span className="label">{label}</span>
+        <small>{tr('请联系账本管理员添加成员', 'Ask the owner to add another person')}</small>
+      </div>
+    )
   return (
     <div className="field">
       <span className="label">{label}</span>
@@ -369,13 +378,15 @@ export function PersonChoice({
         onChange={onChange}
         options={all.map((id) => [id, <FaceName id={id} size={24} />] as const)}
         end={
-          <Menu.Item
-            className="menu-item accent"
-            onSelect={() => show({ kind: 'member', onSave: (m) => onChange(m.id) })}
-          >
-            <Plus size={16} />
-            {tr('新成员', 'New member')}
-          </Menu.Item>
+          manage ? (
+            <Menu.Item
+              className="menu-item accent"
+              onSelect={() => show({ kind: 'member', onSave: (m) => onChange(m.id) })}
+            >
+              <Plus size={16} />
+              {tr('新成员', 'New member')}
+            </Menu.Item>
+          ) : null
         }
       >
         {value ? (

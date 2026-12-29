@@ -57,13 +57,15 @@ import {
 } from './storage/github'
 import { createRemoteLedger, uploadBatch } from './storage/upload'
 import { inspect, type PendingChoice, type PendingReview } from './storage/review'
+import { together } from './together/contract'
+import { SharedLedger } from './together/remote'
 
 export type { Config, HistoryEntry, PendingChoice, PendingReview }
 export type { PendingConflict } from './storage/review'
 export { applyOp, DEFAULT_METHODS, emptyData } from './storage/changes'
 
 export interface StoreState {
-  mode: 'local' | 'readonly' | 'github'
+  mode: 'local' | 'readonly' | 'github' | 'shared'
   status: 'idle' | 'loading' | 'saving' | 'ok' | 'error'
   data: Ledger
   rates: Rates
@@ -72,15 +74,17 @@ export interface StoreState {
   lastSync: number | null
   loaded: boolean
   pending: number
+  requests?: number
   error: string
   conflict: boolean
 }
 
-let config = initialConfig()
+const shared = together ? new SharedLedger(publish, () => state) : null
+let config = shared?.config() ?? initialConfig()
 let book: Version<Book> | null = null
 let catalog: Version<Catalog> | null = null
 let state: StoreState = {
-  mode: modeOf(config),
+  mode: shared ? 'shared' : modeOf(config),
   status: 'idle',
   data: emptyData(),
   rates: {},
@@ -102,14 +106,20 @@ export function subscribe(listener: () => void) {
   }
 }
 
-export const getSnapshot = () => state
-export const getConfig = () => ({ ...config })
-export const canWrite = () => !!book && state.mode !== 'readonly'
+// A login change can precede the next refresh or the previous view unmounting.
+// Never return another account's last view in the meantime.
+const initialState = state
+export const getSnapshot = () => (shared && state.loaded && !shared.canWrite() ? initialState : state)
+export const getConfig = () => shared?.config() ?? { ...config }
+export const canWrite = () => (shared ? shared.canWrite() : !!book && state.mode !== 'readonly')
+export const canEdit = (id: string) => (shared ? shared.canEdit(id) : canWrite())
 export const ledgerName = (id = state.ledger) =>
-  state.ledgers.find((item) => item.id === id)?.name || id || tr('日常聚餐', 'Daily meals')
+  shared
+    ? tr('一起记', 'Together')
+    : state.ledgers.find((item) => item.id === id)?.name || id || tr('日常聚餐', 'Daily meals')
 
 function publish(changes: Partial<StoreState>) {
-  if (changes.data) sources.set(changes.data, bookKey(config))
+  if (!shared && changes.data) sources.set(changes.data, bookKey(config))
   state = { ...state, conflict: changes.status ? false : state.conflict, ...changes }
   for (const listener of listeners) listener()
 }
@@ -163,6 +173,10 @@ async function requireSynced(all = false) {
 // when an operation starts so a queued form can never land in another ledger.
 let queue = Promise.resolve()
 function run<T>(task: () => Promise<T>) {
+  if (shared)
+    return Promise.reject<T>(
+      new Error(tr('共享账本不支持此操作。', 'Unavailable in the shared ledger.')),
+    )
   const source = bookKey(config)
   const perform = () => {
     checkContext(source)
@@ -184,7 +198,7 @@ function run<T>(task: () => Promise<T>) {
 // after their current dialog closes, without fetching or publishing anything.
 let channel: BroadcastChannel | undefined
 export function watchTabs(changed: () => void) {
-  if (typeof window === 'undefined' || !window.BroadcastChannel) return
+  if (shared || typeof window === 'undefined' || !window.BroadcastChannel) return
   try {
     const listener = new BroadcastChannel('onigiri:v2:changes')
     channel = listener
@@ -207,6 +221,7 @@ function notifyTabs() {
   }
 }
 export function loadFromOtherTab() {
+  if (shared) return shared.refresh()
   return run(async () => {
     assertActiveConfig(config)
     const [nextBook, nextCatalog] = await Promise.all([
@@ -315,6 +330,7 @@ async function reload() {
 
 let initialized: Promise<void> | undefined
 export function init() {
+  if (shared) return shared.init()
   if (!initialized) {
     globalThis.window?.addEventListener('online', () => {
       if (state.mode === 'github' && state.pending) {
@@ -332,7 +348,7 @@ async function syncIfNeeded() {
   if (state.pending && state.mode === 'github') await flush()
 }
 
-export const refresh = () => run(reload).then(syncIfNeeded)
+export const refresh = () => (shared ? shared.refresh() : run(reload).then(syncIfNeeded))
 
 export function saveConfig(patch: Partial<Config>) {
   return run(async () => {
@@ -361,6 +377,11 @@ export async function testConnection(patch: Partial<Config> = {}): Promise<{
   canPush?: boolean
   private?: boolean
 }> {
+  if (shared)
+    return {
+      ok: false,
+      message: tr('共享账本不需要 GitHub 配置。', 'GitHub settings are not used here.'),
+    }
   try {
     assertActiveConfig(config)
     return await testRepository(configFor(config, patch))
@@ -374,6 +395,7 @@ const busy = () =>
 const stale = () => new Error(tr('本机数据已更改，请刷新。', 'Local changes detected. Please refresh.'))
 
 export function commit(op: Operation, msg: string, expected: Ledger = state.data): Promise<boolean> {
+  if (shared) return shared.commit(op, msg, expected)
   return stageCommit(op, msg, expected)
 }
 
@@ -585,7 +607,10 @@ export async function resolvePending(
 // Stage photos with the operation rather than publishing an orphan picture as
 // soon as a user picks a file. A canceled form never sends anything to GitHub.
 export async function putMedia(dataUrl: string, folder: 'qr' | 'receipts'): Promise<string> {
-  writable()
+  if (shared) {
+    if (!shared.canWrite())
+      throw new Error(tr('请登录并打开共享账本。', 'Sign in and open the shared ledger.'))
+  } else writable()
   if (!isSafeImage(dataUrl, folder) || !dataUrl.startsWith('data:')) {
     throw new Error(tr('请选择 JPEG、PNG 或 WebP 图片。', 'Choose a JPEG, PNG or WebP image.'))
   }
@@ -595,12 +620,14 @@ export async function putMedia(dataUrl: string, folder: 'qr' | 'receipts'): Prom
 export function mediaUrl(ref: string): string {
   if (!isSafeImage(ref)) return ''
   if (ref.startsWith('data:')) return ref
+  if (shared) return shared.canWrite() ? '/api/' + ref : ''
   const path = dataDir(config) + ref
   return config.owner ? rawUrl(config, path) : './' + path
 }
 
 export async function loadMedia(ref: string) {
   const url = mediaUrl(ref)
+  if (shared && url && !ref.startsWith('data:')) return shared.image(ref)
   if (!url || !config.token || ref.startsWith('data:')) return url
   assertActiveConfig(config)
   return fetchMedia(config, ref)
@@ -609,11 +636,17 @@ export async function loadMedia(ref: string) {
 // A portable v1 ledger is the same document with every receipt and payment
 // code embedded at its original field. Never add credentials or sync metadata.
 export async function exportLedger(): Promise<Ledger> {
-  if (!state.loaded || (!book && !state.data.members.length)) {
+  if (!state.loaded || (!shared && !book && !state.data.members.length)) {
     throw new Error(tr('账本未加载，无法备份。', 'Load the ledger before backing it up.'))
   }
   const c = getConfig()
   const source = bookKey(c)
+  const checkExport =
+    shared?.ownerGuard() ??
+    (() => {
+      checkContext(source)
+      assertActiveConfig(c)
+    })
   const snapshot = structuredClone(state.data)
   const refs = new Set<string>()
   mapPhotos(snapshot, (ref) => {
@@ -624,11 +657,10 @@ export async function exportLedger(): Promise<Ledger> {
   const remaining = [...refs]
   async function download() {
     for (let ref = remaining.pop(); ref; ref = remaining.pop()) {
-      checkContext(source)
-      assertActiveConfig(c)
+      checkExport()
       if (!isSafeImage(ref)) throw new Error(tr('附件路径无效', 'Invalid attachment path'))
       try {
-        images.set(ref, await fetchMedia(c, ref))
+        images.set(ref, shared ? await shared.image(ref) : await fetchMedia(c, ref))
       } catch {
         throw new Error(
           tr(
@@ -640,8 +672,7 @@ export async function exportLedger(): Promise<Ledger> {
     }
   }
   await Promise.all(Array.from({ length: Math.min(3, remaining.length) }, download))
-  checkContext(source)
-  assertActiveConfig(c)
+  checkExport()
   return parseLedger(
     mapPhotos(snapshot, (ref) => images.get(ref) ?? ref),
     language(),
@@ -649,6 +680,7 @@ export async function exportLedger(): Promise<Ledger> {
 }
 
 export async function history(limit = 40): Promise<HistoryEntry[]> {
+  if (shared) return shared.history(limit)
   assertActiveConfig(config)
   const source = bookKey(config)
   const count = Math.max(1, Math.min(100, Math.floor(limit)))
@@ -660,6 +692,8 @@ export async function history(limit = 40): Promise<HistoryEntry[]> {
 }
 
 export async function ledgerAt(sha: string): Promise<Ledger> {
+  if (shared)
+    throw new Error(tr('共享账本不支持查看完整旧版本。', 'Full earlier versions are unavailable here.'))
   assertActiveConfig(config)
   if (config.owner) return (await readLedger({ ...config, branch: sha })).data
   if (!book) throw new Error(tr('账本未加载', 'Ledger not loaded'))
@@ -667,6 +701,7 @@ export async function ledgerAt(sha: string): Promise<Ledger> {
 }
 
 export async function undo(entry: HistoryEntry) {
+  if (shared) return shared.undo(entry)
   writable()
   const source = bookKey(config)
   checkContext(entry.source ?? source)

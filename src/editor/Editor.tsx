@@ -6,8 +6,11 @@ import { entryOf, isBill, moneyText, titleOf, type Transaction } from '../ledger
 import { equal } from '../storage/changes'
 import { putMedia } from '../store'
 import { settlementPayments } from '../settlement'
+import { together } from '../together/contract'
+import type { Ledger } from '../types'
 import { useReceiptTransfer } from './receiptTransfer'
 import { resizeImage } from '../media'
+import { Detail } from '../components/Details'
 import { Empty, IconButton, InlineError, MediaImage, Segmented, Sheet, Spinner } from '../components/ui'
 import {
   changeForm,
@@ -25,16 +28,18 @@ import { AmountField, Place, When, DateInput } from './Fields'
 import { Payers, SplitFields } from './Expense'
 import { matchSettlement, paymentBalance, Repayment } from './Payment'
 import { ReceiptReview, type ScanSource } from './ReceiptReview'
+import { canEditEntry, canManageLedger } from './SharedAccess'
 
 export function Editor({ options }: { options: EditorOptions }) {
   const { d, tr, me, prefs } = useApp()
+  const [opened] = useState(d)
   const [source] = useState(() => entryOf(d, options.id || options.copy || ''))
   const [type, setType] = useState<'bill' | 'payment'>(
     source ? (isBill(source) ? 'bill' : 'payment') : options.type || 'bill',
   )
   const [key] = useState(draftKey)
   const [restored, restore] = useState<Form | null>()
-  const newEntry = !source && !options.due && !options.payer
+  const newEntry = !options.id && !options.copy && !options.due && !options.payer
   const [initial] = useState(() => initialForm(d, me, prefs, options, source))
   useEffect(() => {
     let left = false
@@ -49,6 +54,8 @@ export function Editor({ options }: { options: EditorOptions }) {
       left = true
     }
   }, [initial, key, newEntry])
+  // Old edit links still lead to the entry, where copying an expense is allowed.
+  if (options.id && !canEditEntry(options.id)) return <Detail id={options.id} />
   if (
     ((options.id || options.copy) && !source) ||
     (source && !isBill(source) && source.settlementGroup) ||
@@ -66,11 +73,16 @@ export function Editor({ options }: { options: EditorOptions }) {
       </Sheet>
     )
   return (
-    <EntryForm {...{ options, initial, source, type, setType, newEntry, restored }} cacheKey={key} />
+    <EntryForm
+      {...{ options, initial, source, type, setType, newEntry, restored }}
+      cacheKey={key}
+      expected={together && options.id ? opened : d}
+    />
   )
 }
 interface EntryFormProps {
   options: EditorOptions
+  expected: Ledger
   initial: Form
   source?: Transaction
   type: 'bill' | 'payment'
@@ -81,6 +93,7 @@ interface EntryFormProps {
 }
 function EntryForm({
   options,
+  expected,
   initial,
   source,
   type,
@@ -211,7 +224,7 @@ function EntryForm({
       if (resizing || saving.current) return
       if (cacheKey !== draftKey())
         throw new Error(tr('账本已切换，请重新打开', 'Ledger changed. Reopen the form.'))
-      if (active && !equal(active, entryOf(d, active.id)))
+      if (active && (!canEditEntry(active.id) || !equal(active, entryOf(d, active.id))))
         throw new Error(
           tr('账目已在其他地方修改。请重新打开核对。', 'Entry changed elsewhere. Reopen it to review.'),
         )
@@ -271,7 +284,9 @@ function EntryForm({
         !(await ask({
           title: tr('还款超过欠款', 'Payment exceeds debt'),
           body: tr(
-            '超出的金额会记成对方欠你的款项。请核对金额和付款方向。',
+            together
+              ? '超出部分会记为收款人欠付款人的款项。请核对金额和付款方向。'
+              : '超出的金额会记成对方欠你的款项。请核对金额和付款方向。',
             'The extra amount creates a debt in the opposite direction. Review the amount and direction.',
           ),
           confirm: tr('确认记录', 'Record payment'),
@@ -302,7 +317,7 @@ function EntryForm({
               tracked = false
               draftFail(true)
             })
-          await save({ t: 'putBill', v: r }, message, d)
+          await save({ t: 'putBill', v: r }, message, expected)
           if (!carry) setPrefs({ lastMembers: r.split.members, lastCur: r.currency })
           if (draft) {
             if (tracked)
@@ -321,7 +336,7 @@ function EntryForm({
             note: f.note.trim(),
           })
           await save({ t: 'batch', ops: payments.map((v) => ({ t: 'putPayment', v })) }, message, d)
-        } else await save({ t: 'putPayment', v: r }, message, d)
+        } else await save({ t: 'putPayment', v: r }, message, expected)
         if (!edit) setMonth(r.date.slice(0, 7))
         back()
       } finally {
@@ -343,6 +358,23 @@ function EntryForm({
         ? tr('复制为新账', 'Copy expense')
         : tr('记一笔', 'Add entry')
   const fields = { f, patch }
+  if (isPay && !canManageLedger() && d.members.length < 2)
+    return (
+      <Sheet title={tr('记录还款', 'Record payment')} small onClose={dismiss}>
+        <Empty
+          title={tr('还款需要两位成员', 'A payment needs two people')}
+          action={
+            newEntry && (
+              <button type="button" className="btn" onClick={() => setType('bill')}>
+                {tr('改记消费', 'Enter an expense')}
+              </button>
+            )
+          }
+        >
+          {tr('请联系账本管理员添加成员。', 'Ask the ledger owner to add another person.')}
+        </Empty>
+      </Sheet>
+    )
   return (
     <>
       <Sheet
@@ -402,7 +434,9 @@ function EntryForm({
             )}
             <span className="flex" />
             {draft && !draftError && hasDraft ? (
-              <span className="draft-state hint">{tr('已存草稿', 'Draft saved')}</span>
+              <span className="draft-state hint">
+                {together ? tr('本机草稿', 'Local draft') : tr('已存草稿', 'Draft saved')}
+              </span>
             ) : null}
             <button type="submit" form="editor-form" className="btn primary" disabled={busy || resizing}>
               {busy || resizing ? <Spinner /> : null}
@@ -594,7 +628,14 @@ function EntryForm({
                     </label>
                   ) : null}
                 </div>
-                {state.mode === 'github' ? (
+                {together ? (
+                  <p className="hint">
+                    {tr(
+                      '保存后，所有账本成员都能查看附图。',
+                      'Everyone in this ledger can see attached photos once you save.',
+                    )}
+                  </p>
+                ) : state.mode === 'github' ? (
                   <p className="hint">
                     {tr(
                       '附图将随账本保存到仓库，请注意隐私。',

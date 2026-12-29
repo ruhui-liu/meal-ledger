@@ -15,6 +15,8 @@ import {
   Cloud,
 } from 'lucide-react'
 import { useApp } from '../context'
+import { canManageLedger } from '../editor/SharedAccess'
+import { together } from '../together/contract'
 import { rateInfo, stats } from '../calc'
 import {
   activeIds,
@@ -216,6 +218,25 @@ function LatestRate() {
 function NewLedger() {
   const { tr, show, canWrite, state } = useApp()
   const failed = !!state.error
+  if (together && (!canManageLedger() || !canWrite))
+    return (
+      <Empty
+        title={
+          failed
+            ? tr('暂时无法读取账本', 'Couldn’t open this ledger')
+            : tr('还没有成员', 'No people yet')
+        }
+        action={
+          <button className="btn primary" onClick={() => show({ kind: 'sync' })}>
+            {tr('查看一起记', 'Shared ledger details')}
+          </button>
+        }
+      >
+        {failed
+          ? tr('请检查网络连接后重试。', 'Check your connection and try again.')
+          : tr('请联系账本管理员添加成员。', 'Ask the ledger owner to add people.')}
+      </Empty>
+    )
   return (
     <div className="welcome">
       <section className="hero first-meal">
@@ -265,16 +286,18 @@ function NewLedger() {
             </span>
             <ChevronRight />
           </button>
-          <button className="panel" type="button" onClick={() => show({ kind: 'sync' })}>
-            <span className="setting-icon">
-              <Cloud />
-            </span>
-            <span className="setting-label">
-              <strong>{tr('连接已有账本', 'Connect a ledger')}</strong>
-              <small>{tr('从 GitHub 读取共享账本', 'Open a shared ledger on GitHub')}</small>
-            </span>
-            <ChevronRight />
-          </button>
+          {!together && (
+            <button className="panel" type="button" onClick={() => show({ kind: 'sync' })}>
+              <span className="setting-icon">
+                <Cloud />
+              </span>
+              <span className="setting-label">
+                <strong>{tr('连接已有账本', 'Connect a ledger')}</strong>
+                <small>{tr('从 GitHub 读取共享账本', 'Open a shared ledger on GitHub')}</small>
+              </span>
+              <ChevronRight />
+            </button>
+          )}
         </div>
       )}
     </div>
@@ -283,6 +306,7 @@ function NewLedger() {
 export function Home() {
   const { d, book, tr, month, setMonth, show, prefs, go, lang } = useApp()
   const people = activeIds(d)
+  const manage = canManageLedger()
   const rows = allEntries(d)
     .filter((r) => inRange(r.date, monthRange(month)))
     .slice(0, 5)
@@ -293,19 +317,27 @@ export function Home() {
           <button
             type="button"
             className="book-title"
-            aria-label={tr('切换账本', 'Switch ledger') + ' · ' + book}
-            onClick={() => show({ kind: 'books' })}
+            aria-label={
+              (together ? tr('一起记', 'Shared ledger') : tr('切换账本', 'Switch ledger')) + ' · ' + book
+            }
+            onClick={() => show({ kind: together ? 'sync' : 'books' })}
           >
             <span>{book}</span>
-            <ChevronDown size={22} />
+            {together ? <ChevronRight size={22} /> : <ChevronDown size={22} />}
           </button>
         }
         subtitle={
           d.members.length > 0 && (
             <button type="button" className="book-members" onClick={() => show({ kind: 'members' })}>
-              <span className="sr-only">{tr('管理成员', 'Manage people')} · </span>
+              <span className="sr-only">
+                {manage ? tr('管理成员', 'Manage people') : tr('查看成员', 'View people')} ·{' '}
+              </span>
               <Faces ids={people} size={31} max={4} />
-              {people.length ? null : tr('添加成员', 'Add people')}
+              {people.length
+                ? null
+                : manage
+                  ? tr('添加成员', 'Add people')
+                  : tr('查看成员', 'View people')}
             </button>
           )
         }

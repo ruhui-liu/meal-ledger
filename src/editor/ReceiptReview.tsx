@@ -17,6 +17,7 @@ import { recognizeReceipt, type ReceiptResult } from '../media'
 import { mealFor, number, today, unit, errorText } from '../ledger'
 import { isLedgerDate, parseNum, roundCur } from '../calc'
 import { loadMedia } from '../store'
+import { together } from '../together/contract'
 import type { Currency } from '../types'
 import type { Patch } from './form'
 import { ReceiptStrip } from './ReceiptStrip'
@@ -418,6 +419,14 @@ export function ReceiptReview({ source, currentTitle, onClose, onApply, canAttac
               <input type="checkbox" checked={attach} onChange={(e) => keep(e.target.checked)} />
               {tr('同时保存小票照片', 'Keep the photo with the entry')}
             </label>
+          ) : null}
+          {together && canAttach && !source.existing && !crop ? (
+            <p className="hint">
+              {tr(
+                '识别在本机完成。附图随账目保存后，所有成员都能查看。',
+                'Scanning stays on this device. Saving a photo with the entry shares it with all members.',
+              )}
+            </p>
           ) : null}
           {state.mode === 'github' && attach ? (
             <p className="notice">

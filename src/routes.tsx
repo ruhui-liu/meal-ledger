@@ -1,3 +1,4 @@
+import { together } from './together/contract'
 import { lazy, Suspense } from 'react'
 import { Home } from './pages/Home'
 import { Records, SearchDialog } from './pages/Records'
@@ -25,7 +26,10 @@ const Rate = lazy(() => import('./pages/Settings').then((m) => ({ default: m.Rat
 const Identity = lazy(() => import('./pages/People').then((m) => ({ default: m.Identity })))
 const Members = lazy(() => import('./pages/People').then((m) => ({ default: m.Members })))
 const EditMember = lazy(() => import('./pages/People').then((m) => ({ default: m.EditMember })))
-const Sync = lazy(() => import('./pages/Sync').then((m) => ({ default: m.Sync })))
+const Sync =
+  import.meta.env.MODE === 'together'
+    ? lazy(() => import('./together/Sharing'))
+    : lazy(() => import('./pages/Sync').then((m) => ({ default: m.Sync })))
 const Backup = lazy(() => import('./pages/Backup').then((m) => ({ default: m.Backup })))
 const History = lazy(() => import('./pages/Backup').then((m) => ({ default: m.History })))
 
@@ -76,9 +80,9 @@ function renderPanel(panel: Panel) {
     case 'member':
       return <EditMember panel={panel} />
     case 'identity':
-      return <Identity />
+      return together ? <Sync /> : <Identity />
     case 'books':
-      return <Books />
+      return together ? <Sync /> : <Books />
     case 'methods':
       return <Methods />
     case 'rate':

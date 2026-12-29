@@ -11,6 +11,7 @@ import {
   Check,
 } from 'lucide-react'
 import { useApp, useTask, type Panel } from '../context'
+import { canEditEntry, canManageLedger, EntryPermission } from '../editor/SharedAccess'
 import { convert, payersOf, rateInfo, rateOf, roundedSharesOf } from '../calc'
 import { entryOf, isBill, other, prettyDate, splitTypes, titleOf, typeOf } from '../ledger'
 import type { Bill, Payment } from '../types'
@@ -239,10 +240,15 @@ function PaymentInfo({ payment: p }: { payment: Payment }) {
           </div>
         ))}
         <p className="hint">
-          {tr(
-            '结算保留了精确的原币金额。可撤销整次结算，再重新记录。',
-            'Exact amounts are preserved. Undo this settlement to record it again.',
-          )}
+          {canManageLedger()
+            ? tr(
+                '结算保留了精确的原币金额。可撤销整次结算，再重新记录。',
+                'Exact amounts are preserved. Undo this settlement to record it again.',
+              )
+            : tr(
+                '结算保留了精确的原币金额。如需撤销，请联系账本管理员。',
+                'Exact amounts are preserved. Ask the ledger owner to undo this settlement.',
+              )}
         </p>
       </div>
     </>
@@ -261,6 +267,9 @@ export function Detail({ id }: { id: string }) {
   const bill = isBill(r)
   const title = titleOf(r, d, lang)
   const group = bill ? '' : r.settlementGroup
+  const editable = group ? canManageLedger() : canEditEntry(id)
+  const mayChange = canWrite && editable
+  const mayCopy = canWrite && bill && r.kind !== 'carry'
   const removing = group ? tr('撤销结算', 'Undo settlement') : tr('删除', 'Delete')
   const remove = () =>
     run(async () => {
@@ -311,21 +320,29 @@ export function Detail({ id }: { id: string }) {
       className="detail-sheet"
       busy={busy}
       footer={
-        canWrite ? (
+        mayChange || mayCopy ? (
           <>
             <InlineError error={error} />
-            <button className="text-btn danger" onClick={remove} disabled={busy}>
-              {busy ? <Spinner /> : <Trash2 />}
-              {removing}
-            </button>
-            <span className="flex" />
-            {bill && r.kind !== 'carry' ? (
-              <button className="btn" onClick={() => show({ kind: 'editor', copy: id })} disabled={busy}>
+            {mayChange ? (
+              <>
+                <button className="text-btn danger" onClick={remove} disabled={busy}>
+                  {busy ? <Spinner /> : <Trash2 />}
+                  {removing}
+                </button>
+                <span className="flex" />
+              </>
+            ) : null}
+            {mayCopy ? (
+              <button
+                className={mayChange ? 'btn' : 'btn primary wide'}
+                onClick={() => show({ kind: 'editor', copy: id })}
+                disabled={busy}
+              >
                 <Copy />
                 {tr('再记一笔', 'Copy')}
               </button>
             ) : null}
-            {!group ? (
+            {mayChange && !group ? (
               <button
                 className="btn primary"
                 disabled={busy}
@@ -388,6 +405,7 @@ export function Detail({ id }: { id: string }) {
             : ''}
         </div>
       ) : null}
+      {!group && !editable ? <EntryPermission /> : null}
     </Sheet>
   )
 }

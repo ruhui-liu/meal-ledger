@@ -7,6 +7,7 @@ import type { SplitMode } from '../types'
 import { Avatar, FaceName, IconButton, Money, Segmented } from '../components/ui'
 import { buildSplit, contributions, dish, readAmount, type DishInput } from './form'
 import { type FormFields, Method, PersonChoice } from './Fields'
+import { canManageLedger } from './SharedAccess'
 
 function People({
   label,
@@ -42,7 +43,7 @@ function People({
           ) : null}
         </button>
       ))}
-      {allowAdd ? (
+      {allowAdd && canManageLedger() ? (
         <button
           type="button"
           className="add-person"
@@ -84,9 +85,11 @@ export function Payers({ f, patch, minor }: { minor: boolean } & FormFields) {
               value={f.payerIds[0] || ''}
               onChange={(id) => patch({ payerIds: [id] })}
             />
-            <button type="button" className="text-btn" onClick={() => patch({ multi: true })}>
-              {tr('多人付款', 'Multiple')}
-            </button>
+            {ids.length > 1 || canManageLedger() ? (
+              <button type="button" className="text-btn" onClick={() => patch({ multi: true })}>
+                {tr('多人付款', 'Multiple')}
+              </button>
+            ) : null}
           </div>
         )}
         <Method value={f.method} onChange={(method) => patch({ method })} />

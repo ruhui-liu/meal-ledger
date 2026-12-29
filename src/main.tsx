@@ -1,5 +1,6 @@
 import { initializeAppearance } from './appearance'
-import { Component, type ReactNode } from 'react'
+import { Component, lazy, Suspense, type ReactNode } from 'react'
+import { together } from './together/contract'
 import { createRoot } from 'react-dom/client'
 import { App } from './App'
 import * as Store from './store'
@@ -49,9 +50,27 @@ class ErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean
   }
 }
 
+const Gate =
+  import.meta.env.MODE === 'together'
+    ? lazy(() => import('./together/Gate').then((m) => ({ default: m.Gate })))
+    : null
 createRoot(document.getElementById('root')!).render(
   <ErrorBoundary>
-    <App />
+    {Gate ? (
+      <Suspense
+        fallback={
+          <div className="loading" role="status">
+            <img width={48} height={48} src="/icons/mark.svg" alt="饭团记" />
+          </div>
+        }
+      >
+        <Gate>
+          <App />
+        </Gate>
+      </Suspense>
+    ) : (
+      <App />
+    )}
   </ErrorBoundary>,
 )
-void Store.init()
+if (!together) void Store.init()

@@ -13,6 +13,8 @@ import {
 } from 'lucide-react'
 import { Avatar, Empty, IconButton, InlineError, MediaImage, Sheet, Spinner } from '../components/ui'
 import { useApp, useTask, type Panel } from '../context'
+import { canManageLedger, OwnerOnly } from '../editor/SharedAccess'
+import { together } from '../together/contract'
 import { activeIds, normalized, qrTypes, uid } from '../ledger'
 import { payersOf } from '../calc'
 import type { Ledger, Member } from '../types'
@@ -22,6 +24,34 @@ import * as Store from '../store'
 export function Identity() {
   const { tr, d, me, identify, back, show, canWrite } = useApp()
   const { busy, run, error } = useTask()
+  if (together) {
+    const self = d.members.find((person) => person.id === me)
+    return (
+      <Sheet
+        small
+        title={tr('我的身份', 'My profile')}
+        footer={
+          <button className="btn wide" onClick={() => show({ kind: 'sync' })}>
+            <UsersRound />
+            {tr('查看一起记', 'Shared ledger details')}
+          </button>
+        }
+      >
+        {self && (
+          <div className="person-select">
+            <Avatar m={self} size={37} />
+            <strong>{self.name}</strong>
+          </div>
+        )}
+        <p className="sub">
+          {tr(
+            '记账身份与登录账号绑定，选择付款人不会改变记录人。',
+            'Your account identifies you as the recorder, regardless of who paid.',
+          )}
+        </p>
+      </Sheet>
+    )
+  }
   const select = (id: string) =>
     run(async () => {
       if (id !== me) await identify(id)
@@ -199,12 +229,13 @@ function FirstGroup() {
 export function Members() {
   const { d, tr, me, show, canWrite, t } = useApp()
   const count = activeIds(d).length
-  if (!d.members.length && canWrite) return <FirstGroup />
+  const manage = canWrite && canManageLedger()
+  if (!d.members.length && manage) return <FirstGroup />
   return (
     <Sheet
       title={tr('成员与收款码', 'People & payment codes')}
       footer={
-        canWrite ? (
+        manage ? (
           <button type="button" className="btn primary wide" onClick={() => show({ kind: 'member' })}>
             <UserRoundPlus />
             {tr('新增成员', 'Add person')}
@@ -212,9 +243,19 @@ export function Members() {
         ) : null
       }
     >
+      {together && !manage && d.members.length > 0 && (
+        <p className="sub">
+          {tr(
+            '如需添加成员、更换头像或收款码，请联系账本管理员。',
+            'Ask the ledger owner to add people or change profile photos and payment codes.',
+          )}
+        </p>
+      )}
       {!d.members.length && (
         <Empty title={tr('还没有成员', 'No people yet')}>
-          {tr('先添加一起分账的朋友吧。', 'Add your first group member.')}
+          {together
+            ? tr('请联系账本管理员添加成员。', 'Ask the ledger owner to add people.')
+            : tr('先添加一起分账的朋友吧。', 'Add your first group member.')}
         </Empty>
       )}
       {[false, true].map((hidden) => {
@@ -243,7 +284,7 @@ export function Members() {
                   </span>
                 </>
               )
-              return canWrite ? (
+              return manage ? (
                 <button
                   key={m.id}
                   className="person-select"
@@ -308,6 +349,7 @@ export function EditMember({ panel }: { panel: Extract<Panel, { kind: 'member' }
   const file = useRef<HTMLInputElement>(null)
   const field = useRef('')
   const title = before ? tr('编辑成员', 'Edit person') : tr('新增成员', 'Add person')
+  if (!canManageLedger()) return <OwnerOnly title={title} />
   const pick = (target: string) => {
     field.current = target
     file.current?.click()
@@ -534,18 +576,23 @@ export function EditMember({ panel }: { panel: Extract<Panel, { kind: 'member' }
             })}
           </div>
           <small>
-            {state.mode === 'local'
+            {together
               ? tr(
-                  '收款码会保存在本机并包含在完整备份中。',
-                  'Payment codes stay on this device and are included in full backups.',
+                  '保存后，账本成员都能查看头像和收款码。请先征得本人同意。',
+                  'All ledger members can see saved photos and payment codes. Ask the person first.',
                 )
-              : tr(
-                  '收款码会一同同步。公开仓库的图片可被任何人查看，删除后 Git 历史仍可能保留。',
-                  'Codes will sync. Public repositories expose images to everyone, even in Git history.',
-                )}
+              : state.mode === 'local'
+                ? tr(
+                    '收款码会保存在本机并包含在完整备份中。',
+                    'Payment codes stay on this device and are included in full backups.',
+                  )
+                : tr(
+                    '收款码会一同同步。公开仓库的图片可被任何人查看，删除后 Git 历史仍可能保留。',
+                    'Codes will sync. Public repositories expose images to everyone, even in Git history.',
+                  )}
           </small>
         </div>
-        {before && (
+        {before && (!together || before.id !== me) && (
           <label className="inline-toggle">
             <input
               type="checkbox"
@@ -555,10 +602,15 @@ export function EditMember({ panel }: { panel: Extract<Panel, { kind: 'member' }
             <span>
               {tr('隐藏成员', 'Hide person')}
               <small>
-                {tr(
-                  '新消费不再默认显示此人，历史和未清往来保留。',
-                  'Exclude from new expenses by default. History and balances are kept.',
-                )}
+                {together
+                  ? tr(
+                      '隐藏后保留历史账目与往来。已绑定账号的成员不能隐藏或删除。',
+                      'History and balances stay intact. People linked to accounts cannot be hidden or removed.',
+                    )
+                  : tr(
+                      '新消费不再默认显示此人，历史和未清往来保留。',
+                      'Exclude from new expenses by default. History and balances are kept.',
+                    )}
               </small>
             </span>
           </label>

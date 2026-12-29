@@ -9,8 +9,12 @@ import { IconButton } from '../components/ui'
 import { DateInput, Method, PersonChoice, type FormFields } from './Fields'
 import { readAmount, type Form } from './form'
 import { applyOp } from '../store'
+import { canManageLedger } from './SharedAccess'
 
 export function matchSettlement(d: Ledger, f: Form, editing: boolean) {
+  // Exact matching creates a settlement group. A member's payment must remain
+  // an ordinary entry, even when its amount happens to clear the balance.
+  if (!canManageLedger()) return null
   if (editing || !f.to || !f.from || f.from === f.to || f.rate !== null) return null
   const amount = readAmount(f.amount, f.currency)
   if (!(amount > 0)) return null

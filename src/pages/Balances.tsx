@@ -24,6 +24,7 @@ import {
   titleOf,
   today,
   type Due,
+  type Tr,
 } from '../ledger'
 import {
   Empty,
@@ -43,8 +44,17 @@ import {
 import { DueNames } from '../components/Rows'
 import { QrButtons } from '../components/Details'
 import { DateInput, Method } from '../editor/Fields'
+import { canManageLedger, OwnerOnly } from '../editor/SharedAccess'
 import { NextPayer } from './Home'
 import type { Mode } from '../types'
+import { together } from '../together/contract'
+
+function sharedPlanHint(tr: Tr) {
+  return tr(
+    '按全员净额分配，收款人可能改变。请大家核对后转账，再由账本管理员统一结清。',
+    'Net balances may change who gets paid. Agree on the plan and transfer the money before the ledger owner settles the group.',
+  )
+}
 
 function useSharing() {
   const { lang, tr, member, book, show } = useApp()
@@ -67,10 +77,12 @@ function useSharing() {
         ? [
             book + ' · ' + type + ' · ' + cur,
             ...lines,
-            tr(
-              '这是全员净额方案中的一笔建议转账。请全员核对后付款，转齐后统一结算。',
-              'This is part of the group’s net settlement. Please agree on the plan before paying and settle together after all transfers.',
-            ),
+            together
+              ? sharedPlanHint(tr)
+              : tr(
+                  '这是全员净额方案中的一笔建议转账。请全员核对后付款，转齐后统一结算。',
+                  'This is part of the group’s net settlement. Please agree on the plan before paying and settle together after all transfers.',
+                ),
           ].join('\n')
         : single
           ? tr(
@@ -99,10 +111,12 @@ function useSharing() {
               ...lines,
               '',
               simple
-                ? tr(
-                    '请全员核对方案，转账完成后在饭团记中统一结算。',
-                    'Check the plan together. Confirm the group settlement after all transfers.',
-                  )
+                ? together
+                  ? sharedPlanHint(tr)
+                  : tr(
+                      '请全员核对方案，转账完成后在饭团记中统一结算。',
+                      'Check the plan together. Confirm the group settlement after all transfers.',
+                    )
                 : tr(
                     '请核对清单，转账后在饭团记中记录还款。',
                     'Check these balances. Record your payment in Onigiri after transferring.',
@@ -166,11 +180,14 @@ export function Balances() {
   const share = useSharing()
   const { mode, simple, mine, all, rows, any } = settlementView(d, prefs, me)
   const net = netByMember(d, mode)
+  const manage = canManageLedger()
   const notice = simple
-    ? tr(
-        '按全员净额重新配对，收款人可能改变。请大家同意并转账后，统一确认整组结算。',
-        'Net balances may redirect payments. Agree on the plan, transfer the money, then confirm the group together.',
-      )
+    ? together
+      ? sharedPlanHint(tr)
+      : tr(
+          '按全员净额重新配对，收款人可能改变。请大家同意并转账后，统一确认整组结算。',
+          'Net balances may redirect payments. Agree on the plan, transfer the money, then confirm the group together.',
+        )
     : tr(
         '先抵消两人间互相欠的款项。点开一行可核对明细、收款码或复制提醒。',
         'Mutual debts are offset first. Open a row for details, QR codes or a reminder.',
@@ -186,10 +203,12 @@ export function Balances() {
           <ClipboardList />
           {tr('复制清单', 'Copy list')}
         </button>
-        <button className="btn primary" onClick={() => show({ kind: 'editor', type: 'payment' })}>
-          <HandCoins />
-          {tr('记录还款', 'Payment')}
-        </button>
+        {manage || d.members.length > 1 ? (
+          <button className="btn primary" onClick={() => show({ kind: 'editor', type: 'payment' })}>
+            <HandCoins />
+            {tr('记录还款', 'Payment')}
+          </button>
+        ) : null}
       </PageHead>
       <div className="balance-layout">
         <section className="panel balance-panel">
@@ -204,7 +223,9 @@ export function Balances() {
             <button
               className={'text-btn scope' + (mine ? ' mine' : '')}
               onClick={() =>
-                me ? setPrefs({ balScope: mine ? 'all' : 'me' }) : show({ kind: 'identity' })
+                me
+                  ? setPrefs({ balScope: mine ? 'all' : 'me' })
+                  : show({ kind: together ? 'sync' : 'identity' })
               }
               aria-pressed={mine}
             >
@@ -237,17 +258,22 @@ export function Balances() {
             </div>
           ) : any ? (
             <Empty title={tr('当前方案无需转账', 'No cash transfers needed')}>
-              {tr(
-                '原币种还有往来，双方确认后可以抵扣。',
-                'Original balances remain until everyone agrees to net them.',
-              )}
+              {manage
+                ? tr(
+                    '原币种还有往来，双方确认后可以抵扣。',
+                    'Original balances remain until everyone agrees to net them.',
+                  )
+                : tr(
+                    '原币种还有往来，双方确认后请账本管理员抵扣。',
+                    'Once both sides agree, ask the owner to offset the original balances.',
+                  )}
             </Empty>
           ) : (
             <Empty title={mine ? tr('你已结清', 'You’re all settled') : tr('已全部结清', 'All settled')}>
               {tr('没有待处理的转账。', 'No transfers are outstanding.')}
             </Empty>
           )}
-          {!mine && any && canWrite ? (
+          {!mine && any && canWrite && manage ? (
             <div className="settle-footer">
               <button
                 className={'btn ' + (simple ? 'primary' : '')}
@@ -294,9 +320,13 @@ export function Balances() {
               <Empty
                 title={tr('还没有成员', 'No members')}
                 action={
-                  <button type="button" className="btn" onClick={() => show({ kind: 'members' })}>
-                    {tr('添加成员', 'Add people')}
-                  </button>
+                  manage ? (
+                    <button type="button" className="btn" onClick={() => show({ kind: 'members' })}>
+                      {tr('添加成员', 'Add people')}
+                    </button>
+                  ) : (
+                    <p>{tr('请联系账本管理员添加成员。', 'Ask the ledger owner to add people.')}</p>
+                  )
                 }
               />
             ) : null}
@@ -330,28 +360,32 @@ export function Pair({ panel }: { panel: Extract<Panel, { kind: 'pair' }> }) {
   )
   const original = planSettlement(d, { kind: 'pair', a, b, mode })
   const qr = [...new Set(pair.map((row) => row.to))].filter((id) => member(id).qr)
-  const maySettle = !panel.simple && canWrite && original.allocations.length > 0
+  const outstanding = !panel.simple && canWrite && original.allocations.length > 0
+  const maySettle = outstanding && canManageLedger()
+  const mayRecord = outstanding && pair.length > 0
   return (
     <Sheet
       title={panel.simple ? tr('简化转账', 'Suggested transfer') : tr('两人往来', 'Pair history')}
       className="pair-sheet"
       footer={
-        maySettle ? (
+        mayRecord || maySettle ? (
           <>
-            {pair.length ? (
+            {mayRecord ? (
               <button
-                className="btn"
+                className={maySettle ? 'btn' : 'btn primary wide'}
                 onClick={() => show({ kind: 'editor', type: 'payment', due: pair[0] })}
               >
                 {tr('记录还款', 'Payment')}
               </button>
             ) : null}
-            <button
-              className="btn primary"
-              onClick={() => show({ kind: 'settle', target: { kind: 'pair', a, b, mode } })}
-            >
-              {tr('结清两人往来', 'Settle pair')}
-            </button>
+            {maySettle ? (
+              <button
+                className="btn primary"
+                onClick={() => show({ kind: 'settle', target: { kind: 'pair', a, b, mode } })}
+              >
+                {tr('结清两人往来', 'Settle pair')}
+              </button>
+            ) : null}
           </>
         ) : null
       }
@@ -363,10 +397,12 @@ export function Pair({ panel }: { panel: Extract<Panel, { kind: 'pair' }> }) {
       </div>
       {panel.simple ? (
         <div className="notice">
-          {tr(
-            '这是按全员净额安排的建议转账。请大家先核对方案，全部转账完成后再统一结清。',
-            'This transfer is based on the whole group’s balances. Agree on the plan before paying, then settle together after all transfers.',
-          )}
+          {together
+            ? sharedPlanHint(tr)
+            : tr(
+                '这是按全员净额安排的建议转账。请大家先核对方案，全部转账完成后再统一结清。',
+                'This transfer is based on the whole group’s balances. Agree on the plan before paying, then settle together after all transfers.',
+              )}
         </div>
       ) : (
         <ModePicker mode={mode} onChange={changeMode} />
@@ -459,6 +495,7 @@ export function Settlement({ target }: { target: SettlementTarget }) {
   const [method, changeMethod] = useState('')
   const [checked, check] = useState(false)
   const { error, busy, run } = useTask()
+  if (!canManageLedger()) return <OwnerOnly title={tr('核对结算', 'Review settlement')} />
   const confirm = () =>
     run(async () => {
       if (masked) return

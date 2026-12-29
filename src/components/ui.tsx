@@ -25,6 +25,7 @@ import {
   ImageOff,
 } from 'lucide-react'
 import { useApp, type Confirm } from '../context'
+import { together } from '../together/contract'
 import { useSheetNavigation } from '../sheetNavigation'
 import { isZero, type Amounts } from '../calc'
 import {
@@ -240,6 +241,48 @@ export function MediaImage({
   alt: string
   className?: string
 }) {
+  if (together && !src.startsWith('data:'))
+    return <PrivateMedia key={src} src={src} alt={alt} className={className} />
+  return <StandardMedia src={src} alt={alt} className={className} />
+}
+
+interface MediaProps {
+  src: string
+  alt: string
+  className: string
+}
+function PrivateMedia({ src, alt, className }: MediaProps) {
+  const { tr } = useApp()
+  const [data, setData] = useState<string>()
+  useEffect(() => {
+    let alive = true
+    Store.loadMedia(src).then(
+      (url) => {
+        if (alive) setData(url)
+      },
+      () => {
+        if (alive) setData('')
+      },
+    )
+    return () => {
+      alive = false
+    }
+  }, [src])
+  if (data === undefined)
+    return (
+      <span className="broken" role="status">
+        <Spinner />
+      </span>
+    )
+  if (!data)
+    return (
+      <span className="broken" role="img" aria-label={tr('图片无法加载', 'Image unavailable')}>
+        <ImageOff size={24} />
+      </span>
+    )
+  return <img src={data} alt={alt} className={className} onError={() => setData('')} />
+}
+function StandardMedia({ src, alt, className }: MediaProps) {
   const [fallback, setFallback] = useState<string>()
   const [broken, setBroken] = useState(false)
   const { tr } = useApp()

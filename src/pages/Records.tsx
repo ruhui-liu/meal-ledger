@@ -1,6 +1,7 @@
 import { memo, useMemo, useState, useEffect, useRef } from 'react'
 import { FileDown, ListFilter, RotateCcw, ArrowUpDown, ChevronDown, ChevronRight } from 'lucide-react'
 import { useApp } from '../context'
+import { canManageLedger } from '../editor/SharedAccess'
 import {
   allEntries,
   isBill,
@@ -105,10 +106,12 @@ export function Records({ initial }: { initial: Filters }) {
   return (
     <>
       <PageHead title={tr('全部账目', 'Entries')} subtitle={book}>
-        <button className="btn export-btn" onClick={() => show({ kind: 'backup' })}>
-          <FileDown />
-          {tr('导出', 'Export')}
-        </button>
+        {canManageLedger() && (
+          <button className="btn export-btn" onClick={() => show({ kind: 'backup' })}>
+            <FileDown />
+            {tr('导出', 'Export')}
+          </button>
+        )}
         <AddButton />
       </PageHead>
       <div className="panel filters">

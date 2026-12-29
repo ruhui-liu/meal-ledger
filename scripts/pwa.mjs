@@ -3,6 +3,8 @@ import { readdir, readFile, writeFile, stat } from 'node:fs/promises'
 import { join, relative, sep } from 'node:path'
 
 const root = process.argv[2] || 'dist'
+const manifest = JSON.parse(await readFile(join(root, 'manifest.webmanifest'), 'utf8'))
+const shared = manifest.id === './?app=together'
 async function files(folder) {
   const list = await readdir(folder, { withFileTypes: true })
   return (
@@ -22,8 +24,7 @@ async function version(list) {
   return hash.digest('hex').slice(0, 16)
 }
 const shell = [
-  'index.html',
-  'manifest.webmanifest',
+  ...(shared ? [] : ['index.html', 'manifest.webmanifest']),
   ...(await files(join(root, 'assets'))),
   ...(await files(join(root, 'icons'))).filter((x) => !x.endsWith('.jpg')),
 ]
@@ -34,32 +35,48 @@ const sizes = Object.fromEntries(
 // Seed the files referenced by small, self-contained personal snapshots.
 // Larger libraries stay on demand so installation time is bounded. Pages
 // builds have an empty ledger and never include private media paths.
-const ledger = JSON.parse(await readFile(join(root, 'data/ledger.json'), 'utf8'))
-const refs = new Set([
-  ...ledger.members.flatMap((m) => Object.values(m.qr || {})),
-  ...ledger.bills.flatMap((b) => b.photos || []),
-])
-const photos = [...refs]
-  .filter((p) => typeof p === 'string' && /^media\/(?:qr|receipts)\/[\w-]+\.(?:jpe?g|png|webp)$/.test(p))
-  .map((p) => 'data/' + p)
-const mediaSize =
-  photos.length <= 32
-    ? (
-        await Promise.all(
-          photos.map((p) =>
-            stat(join(root, p)).then(
-              (s) => s.size,
-              () => Infinity,
+async function personalMedia() {
+  const ledger = JSON.parse(await readFile(join(root, 'data/ledger.json'), 'utf8'))
+  const refs = new Set([
+    ...ledger.members.flatMap((m) => Object.values(m.qr || {})),
+    ...ledger.bills.flatMap((b) => b.photos || []),
+  ])
+  const photos = [...refs]
+    .filter(
+      (p) => typeof p === 'string' && /^media\/(?:qr|receipts)\/[\w-]+\.(?:jpe?g|png|webp)$/.test(p),
+    )
+    .map((p) => 'data/' + p)
+  const mediaSize =
+    photos.length <= 32
+      ? (
+          await Promise.all(
+            photos.map((p) =>
+              stat(join(root, p)).then(
+                (s) => s.size,
+                () => Infinity,
+              ),
             ),
-          ),
-        )
-      ).reduce((a, b) => a + b, 0)
-    : Infinity
+          )
+        ).reduce((a, b) => a + b, 0)
+      : Infinity
+  return mediaSize <= 4 * 1024 * 1024 ? photos : []
+}
+// Static bytes are the only cacheable material in the shared app. A host
+// might serve a sign-in page even at a script URL, including with HTTP 200.
+const hashes = shared ? {} : null
+if (hashes) {
+  for (const file of [...shell, ...ocr]) {
+    hashes[file] = createHash('sha256')
+      .update(await readFile(join(root, file)))
+      .digest('hex')
+  }
+}
 const settings = {
   // Some static hosts redirect index.html to the scope root. Browsers can
   // reject a cached redirected response when the worker handles navigation.
   shell: shell.map((file) => (file === 'index.html' ? '' : file)),
-  media: mediaSize <= 4 * 1024 * 1024 ? photos : [],
+  media: shared ? [] : await personalMedia(),
+  hashes,
   ocr,
   sizes,
   appVersion: await version(shell),
@@ -70,9 +87,10 @@ console.log('Offline shell:', shell.length, 'files. Recognition assets are reque
 
 // Keep code and model caches independent, so a design update does not force
 // everyone to download the models again. Each Pages deployment has its own scope.
-function start({ shell, media, ocr, sizes, appVersion, modelVersion }) {
+function start({ shell, media, hashes, ocr, sizes, appVersion, modelVersion }) {
   const root = new URL(self.registration.scope)
-  const prefix = 'onigiri:' + root.pathname + ':'
+  const shared = !!hashes
+  const prefix = 'onigiri:' + root.pathname + (shared ? ':together:' : ':')
   const appName = prefix + 'shell:' + appVersion
   const modelName = prefix + 'models:' + modelVersion
   const dataName = prefix + 'public-media'
@@ -81,10 +99,37 @@ function start({ shell, media, ocr, sizes, appVersion, modelVersion }) {
   const models = new Set(ocr)
   const valid = (response) => response.ok && !response.redirected && response.type === 'basic'
 
+  async function save(cache, key, response) {
+    if (!shared) return cache.put(key, response)
+    const path = new URL(key).pathname.slice(root.pathname.length)
+    if (!valid(response) || !hashes[path]) throw new Error('Not a shared app asset')
+    const bytes = await response.arrayBuffer()
+    const digest = await crypto.subtle.digest('SHA-256', bytes)
+    const actual = Array.from(new Uint8Array(digest), (x) => x.toString(16).padStart(2, '0')).join('')
+    if (actual !== hashes[path]) throw new Error('Unexpected asset contents')
+    // Strip response headers which might be specific to the signed-in user.
+    const type = response.headers.get('content-type') || 'application/octet-stream'
+    return cache.put(key, new Response(bytes, { headers: { 'content-type': type } }))
+  }
+
   self.addEventListener('install', (event) => {
     event.waitUntil(
       (async () => {
         const cache = await caches.open(appName)
+        if (shared) {
+          await Promise.allSettled(
+            shell.map(async (path) => {
+              const key = absolute(path)
+              const response = await fetch(key, {
+                mode: 'same-origin',
+                cache: 'reload',
+                redirect: 'error',
+              })
+              await save(cache, key, response)
+            }),
+          )
+          return
+        }
         await cache.addAll(shell.map((path) => new Request(absolute(path), { cache: 'reload' })))
         if (!media.length) return
         const controller = new AbortController()
@@ -129,6 +174,7 @@ function start({ shell, media, ocr, sizes, appVersion, modelVersion }) {
             const response = await fetch(url, {
               mode: 'same-origin',
               cache: 'no-store',
+              ...(shared ? { redirect: 'error' } : {}),
               signal: controller.signal,
             })
             if (!valid(response) || response.headers.get('content-type')?.includes('text/html'))
@@ -144,7 +190,7 @@ function start({ shell, media, ocr, sizes, appVersion, modelVersion }) {
                 port.postMessage({ loaded, total })
               }
             }
-            await Promise.all([cache.put(url, response), track()])
+            await Promise.all([save(cache, url, response), track()])
             loaded = before + sizes[path]
           }
         }
@@ -175,7 +221,7 @@ function start({ shell, media, ocr, sizes, appVersion, modelVersion }) {
           if (key.startsWith(prefix) && ![appName, modelName, dataName].includes(key))
             await caches.delete(key)
         }
-        if (keys.includes('meal-ledger-v1')) {
+        if (!shared && keys.includes('meal-ledger-v1')) {
           const old = await caches.open('meal-ledger-v1')
           for (const req of await old.keys()) {
             if (!req.url.startsWith(root.href)) continue
@@ -199,7 +245,15 @@ function start({ shell, media, ocr, sizes, appVersion, modelVersion }) {
     const request = event.request
     const cache = await caches.open(name).catch(() => null)
     // Keep a single removable copy of the OCR files in CacheStorage.
-    const network = () => fetch(request, name === modelName ? { cache: 'no-store' } : undefined)
+    const network = () =>
+      fetch(
+        request,
+        shared
+          ? { cache: 'no-store', redirect: 'error' }
+          : name === modelName
+            ? { cache: 'no-store' }
+            : undefined,
+      )
     if (!cache) return network()
     if (!networkFirst) {
       const hit = await cache.match(key)
@@ -209,7 +263,7 @@ function start({ shell, media, ocr, sizes, appVersion, modelVersion }) {
       const response = await network()
       if (valid(response) && !response.headers.get('content-type')?.includes('text/html')) {
         // Cache failures (private mode, quota) must not break a successful request.
-        event.waitUntil(cache.put(key, response.clone()).catch(() => {}))
+        event.waitUntil(save(cache, key, response.clone()).catch(() => {}))
       }
       return response
     } catch (err) {
@@ -231,6 +285,16 @@ function start({ shell, media, ocr, sizes, appVersion, modelVersion }) {
     const url = new URL(request.url)
     if (url.origin !== root.origin || !url.pathname.startsWith(root.pathname)) return
     const path = url.pathname.slice(root.pathname.length)
+    // Login, callback, invitation and API requests must always go straight
+    // to the origin. Even the root document may be an authentication return.
+    if (
+      shared &&
+      (request.mode === 'navigate' ||
+        url.search ||
+        request.headers.has('X-Onigiri') ||
+        !(assets.has(path) || models.has(path)))
+    )
+      return
     if (request.mode === 'navigate' && (path === '' || path === 'index.html')) {
       event.respondWith(fromCache(event, appName, root.href))
     } else if (assets.has(path)) event.respondWith(fromCache(event, appName, absolute(path)))

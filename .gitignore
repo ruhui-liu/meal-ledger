@@ -1,7 +1,10 @@
 node_modules/
 dist/
 dist-pages/
+dist-team/
 dist-preview/
+.wrangler/
+.dev.vars*
 brand/
 *.local
 .env*

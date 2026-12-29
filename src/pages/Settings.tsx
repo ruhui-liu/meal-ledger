@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import {
+  QrCode,
   Archive,
   ArchiveRestore,
   ArrowDownUp,
@@ -44,6 +45,9 @@ import { convert, parseNum, rateInfo, rateOf } from '../calc'
 import { getScheme, getTheme, themes, updateAppearance, type Theme } from '../appearance'
 import type { Currency } from '../types'
 import * as Store from '../store'
+import { canManageLedger, OwnerOnly } from '../editor/SharedAccess'
+import { together } from '../together/contract'
+import { currentUser } from '../together/api'
 
 function Row({
   icon: Icon,
@@ -85,6 +89,7 @@ export function Settings() {
   const c = Store.getConfig()
   const isLocal = state.mode === 'local'
   const enabled = prefs.showNext === 'on'
+  const account = together ? currentUser() : null
   return (
     <>
       <PageHead title={tr('设置', 'Settings')}>
@@ -97,7 +102,10 @@ export function Settings() {
         <div className="settings-col">
           <section className="panel setting-section">
             <h2>{tr('身份与账本', 'Profile & ledger')}</h2>
-            <button className="identity-bar" onClick={() => show({ kind: 'identity' })}>
+            <button
+              className="identity-bar"
+              onClick={() => show({ kind: together ? 'sync' : 'identity' })}
+            >
               {me ? (
                 <Avatar id={me} size={49} />
               ) : (
@@ -108,31 +116,55 @@ export function Settings() {
               <span className="setting-label">
                 <strong>{me ? member(me).name : tr('选择我的身份', 'Choose your profile')}</strong>
                 <small>
-                  {me
-                    ? tr('切换身份或查看全员往来', 'Switch profile or see the group')
-                    : tr('选择后可快速查看自己的往来', 'See what you owe and are owed')}
+                  {account
+                    ? (account.role === 'owner' ? tr('账本管理员', 'Owner') : tr('记账成员', 'Member')) +
+                      ' · ' +
+                      account.email
+                    : me
+                      ? tr('切换身份或查看全员往来', 'Switch profile or see the group')
+                      : tr('选择后可快速查看自己的往来', 'See what you owe and are owed')}
                 </small>
               </span>
               <ChevronRight size={18} />
             </button>
-            <Row
-              title={tr('切换和管理账本', 'Manage ledgers')}
-              description={book}
-              icon={BookOpen}
-              onClick={() => show({ kind: 'books' })}
-            />
+            {together ? (
+              <Row
+                title={
+                  canManageLedger()
+                    ? tr('邀请与权限', 'Invitations & access')
+                    : tr('我的共享账本', 'Shared ledger')
+                }
+                description={
+                  canManageLedger()
+                    ? tr('扫码邀请、处理申请与管理账号', 'Invite, review requests and manage accounts')
+                    : tr('登录账号与同步状态', 'Account and sync status')
+                }
+                extra={state.requests ? <strong className="accent">{state.requests}</strong> : undefined}
+                icon={QrCode}
+                onClick={() => show({ kind: 'sync' })}
+              />
+            ) : (
+              <Row
+                title={tr('切换和管理账本', 'Manage ledgers')}
+                description={book}
+                icon={BookOpen}
+                onClick={() => show({ kind: 'books' })}
+              />
+            )}
             <Row
               title={tr('成员与收款码', 'People & payment codes')}
               icon={UsersRound}
               extra={<Faces ids={active} max={3} size={27} />}
               onClick={() => show({ kind: 'members' })}
             />
-            <Row
-              title={tr('支付方式', 'Payment methods')}
-              icon={CreditCard}
-              extra={<small>{d.methods.length}</small>}
-              onClick={() => show({ kind: 'methods' })}
-            />
+            {canManageLedger() && (
+              <Row
+                title={tr('支付方式', 'Payment methods')}
+                icon={CreditCard}
+                extra={<small>{d.methods.length}</small>}
+                onClick={() => show({ kind: 'methods' })}
+              />
+            )}
             <Row
               title={tr('汇率换算', 'Currency converter')}
               description={tr('银联每日汇率', 'Daily UnionPay rates')}
@@ -146,19 +178,23 @@ export function Settings() {
             <h2>{tr('数据管理', 'Data')}</h2>
             <Row
               icon={isLocal ? HardDrive : Cloud}
-              title={tr('存储与同步', 'Storage & sync')}
+              title={together ? tr('云端同步', 'Cloud sync') : tr('存储与同步', 'Storage & sync')}
               description={
-                isLocal
-                  ? tr('本地保存，仅在此浏览器可用', 'Saved to this browser only')
-                  : c.owner +
-                    '/' +
-                    c.repo +
-                    ' · ' +
-                    (state.mode === 'readonly'
-                      ? tr('只读', 'Read-only')
-                      : state.pending
-                        ? tr('待同步 ', 'Pending ') + state.pending
-                        : tr('已连接', 'Connected'))
+                together
+                  ? state.error
+                    ? tr('同步异常，请重新加载', 'Sync issue. Try again.')
+                    : tr('自动更新，联网后可记账', 'Auto-refresh when online')
+                  : isLocal
+                    ? tr('本地保存，仅在此浏览器可用', 'Saved to this browser only')
+                    : c.owner +
+                      '/' +
+                      c.repo +
+                      ' · ' +
+                      (state.mode === 'readonly'
+                        ? tr('只读', 'Read-only')
+                        : state.pending
+                          ? tr('待同步 ', 'Pending ') + state.pending
+                          : tr('已连接', 'Connected'))
               }
               onClick={() => show({ kind: 'sync' })}
             />
@@ -173,12 +209,14 @@ export function Settings() {
               title={tr('修改历史', 'Change history')}
               onClick={() => show({ kind: 'history' })}
             />
-            <Row
-              icon={DatabaseBackup}
-              title={tr('备份与导入', 'Backup & import')}
-              description={tr('完整账本、照片和 CSV 明细', 'Ledger, photos and CSV exports')}
-              onClick={() => show({ kind: 'backup' })}
-            />
+            {canManageLedger() && (
+              <Row
+                icon={DatabaseBackup}
+                title={tr('备份与导入', 'Backup & import')}
+                description={tr('完整账本、照片和 CSV 明细', 'Ledger, photos and CSV exports')}
+                onClick={() => show({ kind: 'backup' })}
+              />
+            )}
           </section>
           <section className="panel setting-section">
             <h2>{tr('偏好设置', 'Preferences')}</h2>
@@ -222,7 +260,7 @@ export function Settings() {
       </div>
       <div className="app-credit">
         <img src="./icons/mark.svg" width={25} height={25} alt="" />
-        {tr('饭团记', 'Onigiri')} · v2.0.0
+        {tr('饭团记', 'Onigiri')} · {together ? tr('一起记', 'Together') : 'v2.0.0'}
       </div>
     </>
   )
@@ -499,6 +537,9 @@ export function Books() {
 }
 
 export function Methods() {
+  return canManageLedger() ? <ManageMethods /> : <OwnerOnly title="支付方式" />
+}
+function ManageMethods() {
   const { d, tr, t, canWrite, save, back } = useApp()
   const [original] = useState(d)
   const [methods, update] = useState(d.methods)
