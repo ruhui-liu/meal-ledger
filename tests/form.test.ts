@@ -493,6 +493,38 @@ describe('repayment direction and settlement previews', () => {
 })
 
 describe('draft storage', () => {
+  it('keeps a submitted draft on a failed save and suppresses it on an immediate reload after commit', async () => {
+    vi.stubGlobal('indexedDB', new IDBFactory())
+    const draft = { ...editor(), title: '多加一份', amount: '2100/3' }
+    const key = draftKey() + ':interrupted'
+    await updateDraft(key, draft, 'b_first')
+    // Nothing made it to the ledger, or only an unrelated entry did.
+    expect(await loadDraft(key, editor(), [])).toEqual(draft)
+    expect(await loadDraft(key, editor(), [{ id: 'b_other' }])).toEqual(draft)
+    // A retry succeeds. Simulate navigating away before the completion callback.
+    await updateDraft(key, draft, 'b_retry')
+    expect(await loadDraft(key, editor(), [{ id: 'b_retry' }])).toBeNull()
+    expect(await loadDraft(key, editor(), [])).toBeNull()
+  })
+
+  it('does not clear a newer draft when an older save finishes in another tab', async () => {
+    vi.stubGlobal('indexedDB', new IDBFactory())
+    const key = draftKey() + ':tabs'
+    const first = { ...editor(), title: '午饭', amount: '760' }
+    const later = { ...editor(), title: '夜宵', amount: '1200' }
+    await updateDraft(key, first)
+    await updateDraft(key, first, 'b_lunch')
+    await updateDraft(key, later)
+    await updateDraft(key, undefined, 'b_lunch')
+    expect(await loadDraft(key, editor(), [{ id: 'b_lunch' }])).toEqual(later)
+    await updateDraft(key, first, 'b_old')
+    await updateDraft(key, undefined, 'b_old')
+    expect(await loadDraft(key, editor(), [{ id: 'b_old' }])).toEqual(later)
+    await updateDraft(key, later, 'b_supper')
+    await updateDraft(key, undefined, 'b_supper')
+    expect(await loadDraft(key, editor())).toBeNull()
+  })
+
   it('migrates the actual old payer and protects expression text, draft scope, ordering and lifetime', async () => {
     vi.stubGlobal('indexedDB', new IDBFactory())
     const storage = new Map<string, string>()

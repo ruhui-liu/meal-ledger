@@ -1,4 +1,4 @@
-import { createStore, get, set, del } from 'idb-keyval'
+import { createStore, get, set, del, promisifyRequest } from 'idb-keyval'
 import type { Bill, Currency, Entry, Ledger, Payment, Split, SplitMode } from '../types'
 import {
   activeIds,
@@ -13,7 +13,7 @@ import {
 } from '../ledger'
 import { apportion, minorUnits, parseNum, roundCur } from '../calc'
 import type { Preferences, EditorOptions } from '../context'
-import { getConfig } from '../store'
+import { getConfig, getSnapshot } from '../store'
 import { bookKey, usesLegacy } from '../storage/config'
 import { equal } from '../storage/changes'
 import { isSafeId, isSafeImage } from '../validation'
@@ -303,7 +303,7 @@ export function duplicates(data: Ledger, r: Transaction) {
   )
 }
 
-type Draft = { f: Form; at: number }
+type Draft = { f: Form; at: number; billId?: string }
 type OldDraft = {
   at: number
   f: Partial<Pick<Form, 'date' | 'meal' | 'title' | 'currency' | 'note' | 'method' | 'payerIds'>> & {
@@ -360,7 +360,11 @@ function checkedDraft(f: Form): Form | null {
   return f
 }
 
-export async function loadDraft(key: string, defaults: Form): Promise<Form | null> {
+export async function loadDraft(
+  key: string,
+  defaults: Form,
+  bills: readonly Pick<Bill, 'id'>[] = getSnapshot().data.bills,
+): Promise<Form | null> {
   await drafts
   let draft: Draft | undefined
   try {
@@ -369,6 +373,12 @@ export async function loadDraft(key: string, defaults: Form): Promise<Form | nul
     /* legacy localStorage remains available */
   }
   if (draft) {
+    // Saving the ledger and removing its draft use separate databases. A
+    // reload in between must neither resurrect a saved bill nor lose a failed one.
+    if (draft.billId && bills.some((row) => row.id === draft.billId)) {
+      await updateDraft(key, undefined, draft.billId).catch(() => {})
+      return null
+    }
     if (!Number.isFinite(draft.at) || Date.now() - draft.at >= life) {
       await del(key, db()).catch(() => {})
       return null
@@ -402,11 +412,30 @@ export async function loadDraft(key: string, defaults: Form): Promise<Form | nul
   })
 }
 
+// Bind this exact form to the ID about to be committed. Only consume that
+// version afterwards. Another tab may already be working on the next meal
+// while this one waits for a remote sync.
+function submitDraft(key: string, form: Form | undefined, billId: string) {
+  return db()('readwrite', (store) => {
+    const done = promisifyRequest(store.transaction)
+    const read = store.get(key)
+    read.onsuccess = () => {
+      const current: Draft | undefined = read.result
+      if (form) {
+        if (current?.f && !equal(current.f, form)) return
+        store.put({ f: form, at: Date.now(), billId } satisfies Draft, key)
+      } else if (current?.billId === billId) store.delete(key)
+    }
+    return done
+  })
+}
+
 let drafts = Promise.resolve()
-export function updateDraft(key: string, form?: Form) {
+export function updateDraft(key: string, form?: Form, billId?: string) {
   // Honor event order so a final removal always follows any pending writes.
   const next = drafts.then(async () => {
-    if (form) await set(key, { f: form, at: Date.now() }, db())
+    if (billId) await submitDraft(key, form, billId)
+    else if (form) await set(key, { f: form, at: Date.now() }, db())
     else await del(key, db())
     if (key === draftKey() && usesLegacy(getConfig())) localStorage.removeItem(oldKey())
   })

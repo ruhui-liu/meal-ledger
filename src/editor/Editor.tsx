@@ -294,12 +294,24 @@ function EntryForm({
             r.photos = await Promise.all(
               r.photos.map((photo) => (photo.startsWith('data:') ? putMedia(photo, 'receipts') : photo)),
             )
+          // Write the new bill ID before publishing the balance. This also
+          // migrates a restored v1 draft that has never been edited here.
+          let tracked = true
+          if (draft)
+            await updateDraft(cacheKey, form, r.id).catch(() => {
+              tracked = false
+              draftFail(true)
+            })
           await save({ t: 'putBill', v: r }, message, d)
           if (!carry) setPrefs({ lastMembers: r.split.members, lastCur: r.currency })
-          if (draft)
-            await updateDraft(cacheKey).catch(() =>
-              toast(tr('已记账，未能清空草稿', 'Saved, but draft could not be cleared.'), 'info'),
-            )
+          if (draft) {
+            if (tracked)
+              await updateDraft(cacheKey, undefined, r.id).catch(() => {
+                tracked = false
+              })
+            if (!tracked)
+              toast(tr('已记账，未能清空草稿', 'Saved, but draft could not be cleared.'), 'info')
+          }
         } else if (plan) {
           const payments = settlementPayments(d, plan, {
             date: f.date,
@@ -409,6 +421,8 @@ function EntryForm({
           className="stack entry-form"
           id="editor-form"
           autoComplete="off"
+          inert={busy}
+          aria-busy={busy}
           noValidate
           onSubmit={(ev) => {
             ev.preventDefault()
