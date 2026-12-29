@@ -1,0 +1,265 @@
+.sheet.scan-sheet {
+  width: min(856px, calc(100% - 48px));
+}
+.scan-content {
+  display: grid;
+  grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.08fr);
+  gap: 24px;
+  align-items: start;
+}
+.scan-content.cropping {
+  grid-template-columns: 1fr;
+}
+.photo-check {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  position: sticky;
+  top: 0;
+  max-width: 100%;
+}
+.scan-preview {
+  background: var(--surface2);
+  border-radius: 13px;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  min-height: 124px;
+}
+.region {
+  position: relative;
+  overflow: hidden;
+  user-select: none;
+}
+.region img {
+  display: block;
+  max-height: 54dvh;
+  width: auto;
+  object-fit: contain;
+  pointer-events: none;
+}
+.cropping .region {
+  touch-action: none;
+  cursor: crosshair;
+}
+.cropping .region img {
+  max-height: 64dvh;
+}
+.crop-area {
+  position: absolute;
+  pointer-events: none;
+  box-shadow:
+    0 0 0 100vmax #100f0e88,
+    inset 0 0 0 2px var(--accent);
+  border: 1px solid white;
+}
+.receipt-strip:not([hidden]) {
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  background: var(--surface2);
+  border-radius: 10px;
+  min-height: 36px;
+  max-width: 100%;
+}
+.receipt-strip canvas {
+  max-height: 62px;
+  max-width: 100%;
+  height: auto;
+  object-fit: contain;
+  display: block;
+}
+.photo-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  justify-content: center;
+}
+.photo-tools button {
+  font-size: 13px;
+  color: var(--text);
+}
+.photo-tools svg {
+  width: 15px;
+  height: 15px;
+}
+.scan-bar {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 2px;
+  background: #ff7846;
+  box-shadow: 0 0 15px 3px #ff703d;
+  animation: scan 2s alternate infinite ease-in-out;
+}
+@keyframes scan {
+  from {
+    top: 1%;
+  }
+  to {
+    top: 99%;
+  }
+}
+.scanning {
+  align-items: center;
+}
+.ocr-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  text-align: center;
+}
+.ocr-progress progress {
+  width: 100%;
+  height: 8px;
+  accent-color: var(--accent);
+}
+.ocr-progress .hint,
+.check-line,
+.review-header {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+}
+.ocr-progress .hint {
+  justify-content: center;
+}
+.review-header {
+  color: var(--green);
+  font-size: 15px;
+}
+.review-header button {
+  margin-left: auto;
+}
+.review .field {
+  gap: 6px;
+}
+.scan-place {
+  min-width: 0;
+}
+.scan-place-choice {
+  max-width: 100%;
+  text-align: start;
+  margin-top: 2px;
+}
+.scan-place-choice span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.scan-place-choice svg {
+  flex: none;
+}
+.review .segmented {
+  padding: 3px;
+  border-radius: 9px;
+}
+.review .segmented button {
+  min-height: 22px;
+  font-size: 11px;
+  padding: 4px 10px;
+  border-radius: 7px;
+}
+.review #scan-amount {
+  font-size: 20px;
+  height: 47px;
+  font-weight: 650;
+}
+.candidates,
+.ocr-text,
+.review-items {
+  font-size: 13px;
+}
+.candidates button {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  text-align: left;
+  gap: 10px;
+  justify-content: space-between;
+  min-height: 34px;
+  border-bottom: 1px solid var(--line);
+}
+.candidates button span {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  min-width: 0;
+}
+.candidates button:hover {
+  color: var(--accent-strong);
+}
+summary {
+  cursor: pointer;
+  color: var(--muted);
+}
+.ocr-text pre {
+  font: inherit;
+  background: var(--surface2);
+  padding: 12px;
+  border-radius: 9px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.check-line {
+  cursor: pointer;
+  font-weight: 500;
+  line-height: 1.6;
+}
+.check-line input {
+  flex-shrink: 0;
+}
+.review-items {
+  gap: 9px;
+}
+.review-items input:not([type='checkbox']) {
+  width: 100%;
+  padding-inline: 8px;
+  min-width: 0;
+  flex: 1;
+  height: 35px;
+}
+.review-items input:nth-child(2) {
+  max-width: 86px;
+}
+.review-items .icon-btn {
+  width: 26px;
+}
+@media (max-width: 720px) {
+  .scan-content {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+  }
+  .photo-check {
+    position: static;
+    gap: 7px;
+  }
+  .region img {
+    max-height: 27dvh;
+  }
+  .cropping .region img {
+    max-height: 60dvh;
+  }
+  .scanning .region img {
+    max-height: 40dvh;
+  }
+  .photo-tools {
+    gap: 8px clamp(10px, 3.6vw, 24px);
+  }
+  .check-line {
+    font-size: 13px;
+  }
+  .review {
+    gap: 12px;
+  }
+  .scan-sheet .two {
+    grid-template-columns: 1.28fr 1fr;
+  }
+}
+@media (max-width: 600px) {
+  .sheet.scan-sheet {
+    width: 100%;
+  }
+}

@@ -1,0 +1,581 @@
+.sheet.editor-sheet {
+  width: min(610px, calc(100% - 40px));
+}
+.receipt-drop {
+  position: absolute;
+  inset: 10px;
+  z-index: 5;
+  pointer-events: none;
+  background: var(--surface);
+  background: color-mix(in srgb, var(--surface) 92%, transparent);
+  border: 2px dashed var(--accent);
+  border-radius: 18px;
+  color: var(--accent-strong);
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 12px;
+  font-weight: 650;
+}
+.editor-heading {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  white-space: nowrap;
+}
+.editor-heading .segmented {
+  padding: 3px;
+}
+.editor-heading .segmented button {
+  padding-inline: 18px;
+  min-height: 30px;
+}
+.editor-heading .segmented button[aria-pressed='true'] {
+  color: var(--accent-strong);
+}
+.editor-sheet .sheet-head {
+  padding-block: 14px;
+}
+.editor-sheet .sheet-body {
+  padding-block: 17px;
+}
+.entry-form,
+.multi-pay {
+  gap: 15px;
+}
+.entry-form .field {
+  gap: 7px;
+}
+.entry-form > .notice {
+  align-items: center;
+}
+.entry-form .scan-applied {
+  padding-block: 8px;
+}
+.entry-form .scan-applied .text-btn {
+  color: inherit;
+  min-height: 32px;
+  white-space: nowrap;
+}
+.entry-form .scan-applied svg {
+  margin-top: 0;
+}
+.entry-form .choice {
+  width: 100%;
+  max-width: 100%;
+  overflow: hidden;
+}
+.entry-form .choice:has(.avatar) {
+  padding-left: 9px;
+}
+.entry-form .choice > .face-name {
+  max-width: calc(100% - 24px);
+}
+.entry-form .text-btn {
+  min-height: 23px;
+  font-size: 12.5px;
+}
+.entry-form input,
+.entry-form .choice {
+  height: 41px;
+  min-height: 41px;
+}
+.entry-form input[type='checkbox'] {
+  height: 17px;
+  min-height: initial;
+}
+.amount-field {
+  background: var(--surface2);
+  border-radius: 16px;
+  padding: 10px 16px 13px;
+}
+.amount-field .label {
+  font-size: 14px;
+  color: var(--text);
+}
+.amount-field .calc-btn {
+  width: 30px;
+  height: 30px;
+  background: var(--surface);
+  border-radius: 9px;
+}
+.calc-btn:hover,
+.calc-btn[aria-pressed='true'] {
+  color: var(--accent-strong);
+}
+.entry-form .scan-btn {
+  color: var(--accent-strong);
+  background: var(--surface);
+  padding: 6px 10px;
+  border-radius: 9px;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.entry-form .scan-btn:hover {
+  text-decoration: none;
+  background: var(--peach);
+}
+.amount-line {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 3px 0 8px;
+}
+.amount-line input {
+  font-size: 35px;
+  letter-spacing: -0.04em;
+  font-weight: 680;
+  line-height: 48px;
+  padding: 0;
+  flex: 1;
+  border: none;
+  height: 48px;
+  background: transparent;
+  box-shadow: none;
+}
+.amount-line input::placeholder {
+  font-weight: 600;
+  color: var(--dim);
+}
+.amount-line .cur-choice {
+  width: max-content;
+  gap: 6px;
+  border: 0;
+  border-radius: 9px;
+  min-height: 34px;
+  height: 34px;
+  padding: 0 10px;
+  font-weight: 650;
+}
+.amount-line .cur-choice:hover {
+  color: var(--accent-strong);
+  background: var(--surface);
+}
+.amount-line .erase {
+  color: var(--muted);
+  width: 25px;
+  height: 25px;
+}
+.calc-result {
+  color: var(--accent-strong);
+  margin-bottom: 9px;
+  font-weight: 600;
+}
+.calculator {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 5px;
+  margin-bottom: 12px;
+}
+.calculator button {
+  display: grid;
+  place-items: center;
+  font-weight: 550;
+  height: 38px;
+  font-size: 17px;
+  border-radius: 9px;
+  background: var(--surface);
+}
+.calculator .operator {
+  background: var(--peach);
+  color: var(--accent-strong);
+}
+.calculator button:active {
+  background: var(--surface3);
+}
+.calculator button:last-child {
+  background: var(--accent);
+  color: white;
+}
+.exchange-line,
+.rate-edit,
+.manual-rate,
+.manual-rate label,
+.extras .text-btn,
+.split-preview > button,
+.dish-who {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.exchange-line,
+.manual-rate {
+  justify-content: space-between;
+  color: var(--muted);
+  font-size: 12px;
+  flex-wrap: wrap;
+}
+.rate-edit {
+  gap: 4px;
+}
+.rate-edit:hover {
+  color: var(--accent-strong);
+}
+.manual-rate input {
+  height: 33px;
+  min-height: 33px;
+  width: 98px;
+}
+.place-field {
+  position: relative;
+}
+.places {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  max-height: 206px;
+  z-index: 5;
+}
+.places button {
+  width: 100%;
+  justify-content: space-between;
+  text-align: left;
+}
+.places button:is(:hover, [aria-selected='true']) {
+  background: var(--surface2);
+}
+.places button span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.places button small {
+  white-space: nowrap;
+}
+.one-payer {
+  position: relative;
+  min-width: 0;
+}
+.one-payer .text-btn {
+  position: absolute;
+  right: 0;
+  top: -2px;
+}
+.entry-form .multi-on {
+  justify-content: flex-start;
+  background: var(--peach);
+  color: var(--accent-strong);
+  border-color: transparent;
+  gap: 7px;
+}
+.multi-on > span {
+  margin-left: auto;
+  font-size: 12px;
+}
+.people-chips {
+  display: flex;
+  gap: 7px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.people-chips button,
+.dish-who > button {
+  padding: 4px 9px 4px 5px;
+  display: flex;
+  align-items: center;
+  position: relative;
+  min-height: 37px;
+  gap: 6px;
+  color: var(--text);
+  font-size: 13px;
+  line-height: 1.35;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  white-space: nowrap;
+  max-width: 100%;
+}
+.people-chips button > span:nth-child(2) {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.people-chips button:hover {
+  border-color: var(--dim);
+}
+.people-chips button[aria-pressed='true'],
+.dish-who > button[aria-pressed='true'] {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--surface));
+  background: var(--peach);
+  color: var(--accent-strong);
+  font-weight: 550;
+}
+.people-chips .add-person {
+  border: 1px dashed var(--border);
+  padding-inline: 10px;
+  color: var(--muted);
+}
+.people-chips i {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  bottom: 2px;
+  left: 20px;
+  background: var(--accent);
+  border-radius: 50%;
+  width: 13px;
+  height: 13px;
+  color: white;
+  box-shadow: 0 0 0 1px var(--surface);
+}
+.people-chips i svg {
+  stroke-width: 3;
+}
+.people-chips.small {
+  display: contents;
+}
+.people-chips.small button,
+.dish-who > button {
+  min-height: 30px;
+  border-radius: 9px;
+  gap: 4px;
+  font-size: 12px;
+  padding: 3px 7px;
+}
+.split-field .segmented button {
+  padding-inline: 7px;
+}
+.input-rows,
+.split-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin-top: 5px;
+}
+.member-input {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(78px, 1fr) minmax(80px, 1fr);
+  align-items: center;
+  gap: 10px;
+}
+.member-input .money {
+  justify-self: end;
+}
+.member-input input {
+  min-height: 34px;
+  height: 34px;
+}
+.split-preview {
+  gap: 0;
+  background: var(--surface2);
+  border-radius: 12px;
+  color: var(--text);
+  padding: 6px 12px;
+}
+.split-preview > button {
+  width: 100%;
+  font-size: 13px;
+  min-height: 26px;
+  color: inherit;
+}
+.split-preview > button[aria-expanded='true'] svg {
+  transform: rotate(180deg);
+}
+.split-preview .hint {
+  padding: 4px 0;
+}
+.dish-fields,
+.dish-field {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.dish-field {
+  gap: 9px;
+  border-radius: 12px;
+  padding: 10px;
+  background: var(--surface2);
+}
+.dish-field .row {
+  gap: 6px;
+}
+.dish-field input {
+  height: 36px;
+  min-height: 36px;
+}
+.dish-field input:nth-child(2) {
+  width: 28%;
+  flex-shrink: 0;
+}
+.dish-field .icon-btn {
+  width: 26px;
+  height: 30px;
+}
+.dish-who {
+  flex-wrap: wrap;
+}
+.extras > .text-btn {
+  color: var(--text);
+  font-size: 13px;
+}
+.extras textarea {
+  margin-top: 9px;
+  min-height: 66px;
+}
+.receipt-thumb {
+  position: relative;
+}
+.receipt-thumb > .text-btn {
+  margin: 4px auto;
+}
+.receipt-thumb .remove-thumb {
+  position: absolute;
+  right: -3px;
+  top: -5px;
+  box-shadow: 0 0 0 2px var(--surface);
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--ink);
+  color: var(--surface);
+}
+.add-photo {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  border: 1px dashed var(--border);
+  color: var(--muted);
+  cursor: pointer;
+}
+.add-photo span {
+  font-size: 11px;
+}
+.add-photo:hover {
+  color: var(--accent-strong);
+  border-color: var(--accent);
+}
+.pay-pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 34px minmax(0, 1fr);
+  gap: 7px;
+  align-items: end;
+}
+.pay-pair .icon-btn {
+  width: 34px;
+  margin-bottom: 2px;
+}
+.owed-now {
+  background: var(--surface2);
+  border-radius: 13px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font-size: 13px;
+}
+.after-balance {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--green);
+}
+.cross-note {
+  gap: 6px;
+}
+.editor-sheet .sheet-foot .primary {
+  min-width: 128px;
+}
+.editor-sheet .clear-draft {
+  color: var(--muted);
+}
+@media (max-width: 600px) {
+  .sheet.editor-sheet {
+    width: 100%;
+    height: 100dvh;
+    max-height: 100dvh;
+    border-radius: 0;
+    padding-top: env(safe-area-inset-top);
+  }
+  .editor-heading {
+    gap: 16px;
+  }
+  .editor-heading .segmented button {
+    padding-inline: 13px;
+  }
+  .editor-sheet .sheet-foot .primary {
+    flex: 0 0 auto;
+  }
+  .amount-field {
+    padding: 10px 12px;
+  }
+  .amount-line input {
+    font-size: 32px;
+  }
+  .amount-line {
+    gap: 9px;
+  }
+  .exchange-line,
+  .rate-edit {
+    font-size: 11.5px;
+  }
+  .entry-form input[type='date'] {
+    padding-inline: 9px;
+    font-size: 14px;
+  }
+  .people-chips button {
+    padding-right: 8px;
+    gap: 5px;
+    font-size: 12.5px;
+  }
+  .people-chips {
+    gap: 6px;
+  }
+  .entry-form .segmented button {
+    font-size: 12px;
+    padding-inline: 5px;
+  }
+  .entry-form .two {
+    align-items: end;
+  }
+  .one-payer .text-btn {
+    font-size: 11.5px;
+  }
+  .member-input {
+    grid-template-columns: minmax(0, 1fr) minmax(75px, 0.84fr) minmax(80px, 0.83fr);
+    font-size: 13px;
+  }
+  .member-input input {
+    padding-inline: 8px;
+  }
+  .entry-form .multi-on {
+    padding: 0 9px;
+    gap: 4px;
+    font-size: 13px;
+  }
+  .exchange-line .rate-edit {
+    min-height: 24px;
+    margin-left: auto;
+    text-align: right;
+  }
+}
+@media (max-width: 365px) {
+  .one-payer .text-btn {
+    font-size: 11px;
+  }
+  .entry-form .multi-on > svg {
+    display: none;
+  }
+  .entry-form .segmented button {
+    font-size: 11px;
+    padding-inline: 4px;
+  }
+  .draft-state {
+    display: none;
+  }
+}
+@media (max-width: 365px) {
+  [lang='en'] .editor-heading {
+    gap: 7px;
+    font-size: 15px;
+  }
+  [lang='en'] .editor-heading .segmented button {
+    padding-inline: 8px;
+    font-size: 12px;
+  }
+  .entry-form .segmented button {
+    padding-inline: 6px;
+  }
+}

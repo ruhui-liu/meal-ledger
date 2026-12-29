@@ -1,0 +1,40 @@
+import { test, expect, open, button, choose, closeSheet } from './support'
+
+test('overview, settlement details and reminder use the same currency and suggested transfer', async ({
+  page,
+}) => {
+  await open(page)
+  const first = page.locator('.small-due').first()
+  await expect(first).toContainText('円')
+  await choose(page, '结算币种', '折合人民币')
+  await expect(first).toContainText('3,088.86')
+  await button(page, '去结算').click()
+  await expect(button(page, '人民币')).toHaveAttribute('aria-pressed', 'true')
+  await button(page, '简化转账').click()
+  const row = page.locator('.due-main').first()
+  const amount = (await row.locator('.money').first().textContent())!
+  expect(amount).toMatch(/^[\d,.]+元$/)
+  const creditor = await row.locator('.due-who > span:last-child > span:last-child').innerText()
+  const debtor = await row.locator('.due-who > span:first-child > span:last-child').innerText()
+  const transfer = debtor + ' → ' + creditor
+  await row.click()
+  await expect(page.locator('.pair-due')).toContainText(transfer)
+  await expect(page.locator('.pair-due .money')).toHaveText(amount)
+  await expect(button(page, '结清两人往来')).toHaveCount(0)
+  await expect(button(page, '记录还款')).toHaveCount(0)
+  await button(page, '提醒').click()
+  await expect(page.locator('.share-text')).toBeVisible()
+  const reminder = await page.locator('.share-text').inputValue()
+  expect(reminder).toContain(transfer)
+  expect(reminder.replace(/\s+/g, '')).toContain(amount.replace(/\s+/g, ''))
+  expect(reminder).toContain('统一结算')
+  await closeSheet(page)
+  await closeSheet(page)
+  await page.getByRole('link', { name: '总览' }).click()
+  await page.reload()
+  await expect(page.locator('.due-caption')).toContainText('简化转账')
+  await expect(first.locator('.money')).toHaveText(amount)
+  await first.click()
+  await expect(page.locator('.pair-due')).toContainText(transfer)
+  await expect(page.locator('.pair-due .money')).toHaveText(amount)
+})

@@ -1,0 +1,102 @@
+import { test, expect, open, button, choose, backups, downloadText, closeSheet } from './support'
+import type { Ledger } from '../src/types'
+
+test('blank install can start a group, switch split modes and save its first bill', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 })
+  await page.route('**/data/ledger.json*', (route) =>
+    route.fulfill({ json: { version: 1, members: [], bills: [], payments: [] } }),
+  )
+  await open(page)
+  await expect(page.locator('.first-meal')).toContainText('今天和谁一起吃饭')
+  await button(page, '添加成员').click()
+  await page.getByLabel('姓名或昵称').fill('小林、花子,小林')
+  await button(page, '保存并记一笔').click()
+  await expect(page.getByRole('alert')).toContainText('重复')
+  await page.getByLabel('姓名或昵称').fill('小林、花子\n李梅')
+  await button(page, '保存并记一笔').click()
+  await page.locator('#amount').fill('1000')
+  await page.locator('#place').fill('东京旅行 · 拉面')
+  await choose(page, '付款人', '小林')
+  await button(page, '指定金额').click()
+  await page.getByLabel('小林 指定金额').fill('500')
+  await button(page, '按比例').click()
+  await expect(page.getByLabel('小林 按比例')).toHaveValue('')
+  await page.getByLabel('小林 按比例').fill('2')
+  await page.getByLabel('花子 按比例').fill('1')
+  await page.getByLabel('李梅 按比例').fill('1')
+  await button(page, '指定金额').click()
+  await expect(page.getByLabel('小林 指定金额')).toHaveValue('500')
+  await button(page, '按比例').click()
+  await expect(page.getByLabel('小林 按比例')).toHaveValue('2')
+  await button(page, '保存账目').click()
+  await expect(page.locator('.sum')).toHaveText('1,000')
+  await page.reload()
+  await expect(page.locator('.entry-row')).toContainText('东京旅行')
+  await expect(page.locator('.small-due')).toHaveCount(2)
+  await expect(page.locator('.small-due').first().locator('.money')).toHaveText('250円')
+  await backups(page)
+  const book: Ledger = JSON.parse(await downloadText(page, '导出原始账本 JSON'))
+  expect(book.members.map((m) => m.name)).toEqual(['小林', '花子', '李梅'])
+  expect(book.bills[0].split.mode).toBe('ratio')
+  expect(book.bills[0].split.values).toEqual(
+    Object.fromEntries(book.members.map((m, i) => [m.id, i === 0 ? 2 : 1])),
+  )
+  expect(book.bills).toHaveLength(1)
+})
+
+test('legacy repayment link, cross-currency credit, overpayment guard, editing and history', async ({
+  page,
+}) => {
+  await open(page, '#/pay?from=t&to=rh&CNY=50')
+  await expect(page.locator('#amount')).toHaveValue('50')
+  await expect(page.locator('.pay-pair')).toContainText('王韬')
+  await expect(page.locator('.pay-pair')).toContainText('刘汝晖')
+  const cross = page.getByRole('checkbox', { name: /优先抵扣另一币种/ })
+  await cross.check()
+  await expect(page.locator('.after-balance')).toContainText('保存后')
+  await page.locator('#amount').fill('99999')
+  await button(page, '记录还款').click()
+  await expect(page.getByText('还款超过欠款')).toBeVisible()
+  await button(page, '取消').click()
+  await page.locator('#amount').fill('50')
+  await button(page, '记录还款').click()
+  await expect(page.locator('.editor-sheet')).toHaveCount(0)
+  await backups(page)
+  const book: Ledger = JSON.parse(await downloadText(page, '导出原始账本 JSON'))
+  const payment = book.payments.find((p) => p.date === '2026-12-30' && p.from === 't' && p.to === 'rh')!
+  expect(payment).toMatchObject({ currency: 'CNY', amount: 50, creditCurrency: 'JPY' })
+  expect(payment.settlementGroup).toBeUndefined()
+  await closeSheet(page)
+  await page.goto('./#/pay/' + payment.id)
+  await expect(page.locator('#amount')).toHaveValue('50')
+  await expect(cross).toBeChecked()
+  await page.locator('#amount').fill('45')
+  await button(page, '保存修改').click()
+  await expect(page.locator('.editor-sheet')).toHaveCount(0)
+  await page.goto('./#/history')
+  await expect(page.locator('.revision-list .manage-row').first()).toContainText('45CNY')
+})
+
+test('broken legacy preferences cannot prevent launch or leak masked amounts in the overview', async ({
+  page,
+}) => {
+  await page.addInitScript(() =>
+    localStorage.setItem('fz.prefs', JSON.stringify({ lastMembers: false, balMode: 'CHF', homeCur: 5 })),
+  )
+  await open(page)
+  await button(page, '隐藏金额').click()
+  await expect(page.locator('main')).not.toContainText('62,952')
+  await expect(page.locator('.small-due').first()).toContainText('••••')
+  await expect(page.locator('.trend-plot')).toContainText('金额已隐藏')
+  await page.getByRole('link', { name: '结算', exact: true }).click()
+  await button(page, '核对并结清全部').click()
+  await expect(button(page, '确认已结清')).toBeDisabled()
+  await expect(page.locator('.settle-sheet input[type=checkbox]')).toBeDisabled()
+  await button(page, '显示金额以核对结算').click()
+  await expect(page.locator('.settle-sheet input[type=checkbox]')).toBeEnabled()
+  await closeSheet(page)
+  await page.getByRole('link', { name: '总览', exact: true }).click()
+  await expect(page.locator('.sum')).toHaveText('62,952')
+  await button(page, '记一笔').click()
+  await expect(page.locator('#place')).toBeVisible()
+})

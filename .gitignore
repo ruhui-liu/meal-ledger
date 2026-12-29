@@ -1,0 +1,13 @@
+node_modules/
+dist/
+dist-pages/
+dist-preview/
+brand/
+*.local
+.env*
+.DS_Store
+playwright-report/
+test-results/
+coverage/
+*.tsbuildinfo
+.vite/
