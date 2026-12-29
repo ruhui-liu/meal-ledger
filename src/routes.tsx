@@ -1,13 +1,12 @@
 import { lazy, Suspense } from 'react'
 import { Home } from './pages/Home'
+import { Records, SearchDialog } from './pages/Records'
 import { useApp, type Panel } from './context'
 import { Spinner } from './components/ui'
 import type { Filters } from './ledger'
 
 const Scanner = lazy(() => import('./pages/Scanner'))
 const Stats = lazy(() => import('./pages/Stats').then((m) => ({ default: m.Stats })))
-const Records = lazy(() => import('./pages/Records').then((m) => ({ default: m.Records })))
-const SearchDialog = lazy(() => import('./pages/Records').then((m) => ({ default: m.SearchDialog })))
 const Editor = lazy(() => import('./editor/Editor').then((m) => ({ default: m.Editor })))
 const Balances = lazy(() => import('./pages/Balances').then((m) => ({ default: m.Balances })))
 const Settlement = lazy(() => import('./pages/Balances').then((m) => ({ default: m.Settlement })))

@@ -1,4 +1,4 @@
-import { expect, button, test, open, closeSheet, backups, downloadText } from './support'
+import { expect, button, test, open, closeSheet, backups, downloadText, choose } from './support'
 import original from '../data/ledger.json' with { type: 'json' }
 
 test('re-reading the partially covered Korean restaurant receipt retains manual fields and its single attachment', async ({
@@ -10,7 +10,10 @@ test('re-reading the partially covered Korean restaurant receipt retains manual 
   await open(page, '#/edit/' + entry.id)
   await expect(page.locator('#amount')).toHaveValue('26950')
   const meal = button(page, /^餐别/)
-  const priorMeal = await meal.innerText()
+  await expect(meal).toContainText(entry.meal!)
+  // The printed time would normally suggest dinner. Make a different
+  // manual selection so passing this assertion requires preserving it.
+  await choose(page, '餐别', '夜宵')
   const photo = page.locator('.receipt-thumb img')
   const src = await photo.getAttribute('src')
   expect(src).toContain(entry.photos![0])
@@ -36,13 +39,15 @@ test('re-reading the partially covered Korean restaurant receipt retains manual 
   await expect(page.locator('.review-items')).toContainText('与实付一致')
   await button(page, '填入账目').click()
   await expect(button(page, '按菜分')).toHaveAttribute('aria-pressed', 'true')
-  await expect(meal).toHaveText(priorMeal)
+  await expect(meal).toContainText('夜宵')
   await expect(page.locator('#place')).toHaveValue(entry.title)
   await expect(photo).toHaveCount(1)
   await expect(photo).toHaveAttribute('src', src!)
   await button(page, '撤销填入').click()
   await expect(button(page, '平均分')).toHaveAttribute('aria-pressed', 'true')
   await expect(photo).toHaveAttribute('src', src!)
+  await expect(meal).toContainText('夜宵')
+  await choose(page, '餐别', entry.meal!)
   await closeSheet(page)
   await expect(page.locator('.editor-sheet')).toHaveCount(0)
   await backups(page)

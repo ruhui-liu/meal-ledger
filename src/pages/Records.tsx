@@ -1,4 +1,4 @@
-import { useMemo, useState, useEffect } from 'react'
+import { memo, useMemo, useState, useEffect, useRef } from 'react'
 import { FileDown, ListFilter, RotateCcw, ArrowUpDown, ChevronDown, ChevronRight } from 'lucide-react'
 import { useApp } from '../context'
 import {
@@ -45,32 +45,59 @@ export function SearchDialog() {
   )
 }
 
+// Keep the initial DOM close to one viewport on a phone or laptop. Filters,
+// counts and month totals still operate on the whole matching ledger.
+const batch = 16
+const RecordRow = memo(EntryRow)
+
 export function Records({ initial }: { initial: Filters }) {
   const { d, book, lang, t, tr, show } = useApp()
   const [filter, set] = useState(initial)
   const [advanced, expand] = useState(!!(initial.method || initial.role || initial.currency))
   const [reverse, order] = useState(false)
-  const [limit, more] = useState(60)
+  const [limit, more] = useState(batch)
+  const sentinel = useRef<HTMLButtonElement>(null)
   useEffect(() => {
     set(initial)
     expand(!!(initial.method || initial.role || initial.currency))
-    more(60)
+    more(batch)
   }, [initial])
   const patch = (partial: Filters) => {
     set({ ...filter, ...partial })
-    more(60)
+    more(batch)
   }
   const entries = useMemo(() => allEntries(d), [d])
-  const results = entries.filter((r) => matches(r, d, lang, filter))
-  if (reverse) results.reverse()
-  const groups = new Map<string, { rows: Transaction[]; total: Amounts }>()
-  for (const r of results) {
-    const m = r.date.slice(0, 7)
-    const g = groups.get(m) ?? { rows: [], total: {} as Amounts }
-    g.rows.push(r)
-    if (isBill(r) && r.kind === 'meal') g.total[r.currency] = (g.total[r.currency] || 0) + r.amount
-    groups.set(m, g)
-  }
+  const { results, groups } = useMemo(() => {
+    const results = entries.filter((r) => matches(r, d, lang, filter))
+    if (reverse) results.reverse()
+    const groups = new Map<string, { rows: Transaction[]; total: Amounts }>()
+    for (const r of results) {
+      const m = r.date.slice(0, 7)
+      const g = groups.get(m) ?? { rows: [], total: {} as Amounts }
+      g.rows.push(r)
+      if (isBill(r) && r.kind === 'meal') g.total[r.currency] = (g.total[r.currency] || 0) + r.amount
+      groups.set(m, g)
+    }
+    return { results, groups }
+  }, [entries, d, lang, filter, reverse])
+  useEffect(() => {
+    const node = sentinel.current
+    if (!node || typeof IntersectionObserver === 'undefined') return
+    let live = true
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (!live || !entry?.isIntersecting) return
+        observer.disconnect()
+        more(limit + batch)
+      },
+      { rootMargin: '0px 0px 320px' },
+    )
+    observer.observe(node)
+    return () => {
+      live = false
+      observer.disconnect()
+    }
+  }, [limit, results.length, filter])
   const anyFilter = Object.values(filter).some(Boolean)
   const methods = Array.from(new Set([...d.methods, ...d.bills.map((b) => b.method || '未记录')]))
   const types = [...meals, '还款', '期初结转']
@@ -169,7 +196,7 @@ export function Records({ initial }: { initial: Filters }) {
               className="text-btn"
               onClick={() => {
                 set({})
-                more(60)
+                more(batch)
                 order(false)
                 expand(false)
               }}
@@ -200,13 +227,13 @@ export function Records({ initial }: { initial: Filters }) {
                 ) : null}
               </div>
               {visible.map((r) => (
-                <EntryRow key={r.id} entry={r} />
+                <RecordRow key={r.id} entry={r} />
               ))}
             </section>
           )
         })}
         {results.length > limit ? (
-          <button className="btn load-more" onClick={() => more(limit + 60)}>
+          <button ref={sentinel} className="btn load-more" onClick={() => more(limit + batch)}>
             {tr('加载更多', 'Show more')}
             <ChevronDown />
           </button>
