@@ -56,7 +56,9 @@ const mediaSize =
       ).reduce((a, b) => a + b, 0)
     : Infinity
 const settings = {
-  shell,
+  // Some static hosts redirect index.html to the scope root. Browsers can
+  // reject a cached redirected response when the worker handles navigation.
+  shell: shell.map((file) => (file === 'index.html' ? '' : file)),
   media: mediaSize <= 4 * 1024 * 1024 ? photos : [],
   ocr,
   sizes,
@@ -230,7 +232,7 @@ function start({ shell, media, ocr, sizes, appVersion, modelVersion }) {
     if (url.origin !== root.origin || !url.pathname.startsWith(root.pathname)) return
     const path = url.pathname.slice(root.pathname.length)
     if (request.mode === 'navigate' && (path === '' || path === 'index.html')) {
-      event.respondWith(fromCache(event, appName, absolute('index.html')))
+      event.respondWith(fromCache(event, appName, root.href))
     } else if (assets.has(path)) event.respondWith(fromCache(event, appName, absolute(path)))
     else if (models.has(path)) event.respondWith(fromCache(event, modelName, absolute(path)))
     else if (/^data\/media\/(?:qr|receipts)\/[\w-]+\.(?:jpe?g|webp|png)$/.test(path) && !url.search) {

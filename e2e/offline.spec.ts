@@ -1,5 +1,37 @@
 import { test, expect, button, open, readyOffline, choose, closeSheet, search } from './support'
 
+test('a private mobile install caches the canonical homepage despite index.html redirects', async ({
+  page,
+  context,
+  origin,
+}) => {
+  origin.privateHost = true
+  await page.setViewportSize({ width: 390, height: 844 })
+  expect((await context.request.get(origin.url + 'manifest.webmanifest')).status()).toBe(401)
+  await context.addCookies([{ name: 'test-session', value: 'active', url: origin.url, httpOnly: true }])
+  await open(page, '', origin.url)
+  await readyOffline(page)
+  const shell = await page.evaluate(async () => {
+    const name = (await caches.keys()).find((key) => key.startsWith('onigiri:/:shell:'))!
+    const cache = await caches.open(name)
+    const home = await cache.match(location.origin + '/')
+    const manifest = await cache.match(new URL('./manifest.webmanifest', location.href))
+    return {
+      redirect: home?.redirected,
+      status: home?.status,
+      app: (await manifest?.json())?.short_name,
+    }
+  })
+  origin.disconnected = true
+  await context.setOffline(true)
+  await page.reload()
+  await expect(page.locator('.sum')).toHaveText('62,952')
+  await page.goto(origin.url + 'index.html#/add')
+  await expect(page.locator('#amount')).toBeVisible()
+  expect(shell).toEqual({ redirect: false, status: 200, app: '饭团记' })
+  await expect(page.locator('link[rel=manifest]')).toHaveAttribute('crossorigin', 'use-credentials')
+})
+
 test('static install, local entry, all lazy routes available after an offline reload', async ({
   page,
   context,

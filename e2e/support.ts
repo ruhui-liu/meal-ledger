@@ -2,18 +2,31 @@ import { expect, test as base, type Page } from '@playwright/test'
 import { createServer, get } from 'node:http'
 import { once } from 'node:events'
 
-type IsolatedHost = { url: string; disconnected: boolean }
+type IsolatedHost = { url: string; disconnected: boolean; privateHost: boolean }
 export const test = base.extend<{ errors: string[]; origin: IsolatedHost }>({
   // Playwright's offline mode can leave the service worker itself online.
   // Sever HTTP connections for this test's origin as well, so a network
   // response can never be mistaken for a successful offline cache read.
   origin: async ({ baseURL }, use) => {
     const upstream = new URL(baseURL!)
-    const host = { url: '', disconnected: false }
+    const host = { url: '', disconnected: false, privateHost: false }
     const server = createServer((req, res) => {
       if (host.disconnected) {
         res.destroy()
         return
+      }
+      // Reproduce a signed-in static host that serves only the canonical URL.
+      if (host.privateHost) {
+        if (!req.headers.cookie?.includes('test-session=active')) {
+          res.writeHead(401, { 'Content-Type': 'text/html' })
+          res.end('<title>Please sign in</title>')
+          return
+        }
+        if (req.url === '/index.html') {
+          res.writeHead(307, { Location: '/' })
+          res.end()
+          return
+        }
       }
       const incoming = get(
         { hostname: upstream.hostname, port: upstream.port, path: req.url },
