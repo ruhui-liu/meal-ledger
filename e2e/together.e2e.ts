@@ -1,6 +1,8 @@
 import { test as base, expect, type BrowserContext, type Page } from '@playwright/test'
 import { PNG } from 'pngjs'
 import jsQR from 'jsqr'
+import sharp from 'sharp'
+import AxeBuilder from '@axe-core/playwright'
 import { join } from 'node:path'
 import { startSharedSite } from './shared-fixture'
 import { button, closeSheet, backups, downloadText } from './support'
@@ -395,4 +397,101 @@ test('receipt recognition stays on the phone before submission', async ({
   await button(host, '填入账目').click()
   await expect(host.locator('#amount')).toHaveValue('682')
   expect(site.BUCKET.items.size).toEqual(0)
+})
+
+test('a saved mobile invitation scans after resizing and has a time zone and no profile details', async ({
+  site,
+  device,
+}) => {
+  const host = await device('owner')
+  // Capture labels drawn on a test canvas, never a user's own invitations.
+  await host.addInitScript(() => {
+    const draw = CanvasRenderingContext2D.prototype.fillText
+    const labels: string[] = []
+    Object.assign(window, { ticketLabels: labels })
+    CanvasRenderingContext2D.prototype.fillText = function (...args) {
+      if (this.canvas.width === 960 && this.canvas.height === 1320) labels.push(args[0])
+      return draw.call(this, ...args)
+    }
+  })
+  const capture = async (label: string, url: string) => {
+    const [download] = await Promise.all([
+      host.waitForEvent('download'),
+      host.getByRole('link', { name: '保存图片' }).click(),
+    ])
+    const file = await download.path()
+    expect(download.suggestedFilename()).toBe('Onigiri-Invitation.png')
+    const picture = sharp(file)
+    expect(await picture.metadata()).toMatchObject({ width: 960, height: 1320, format: 'png' })
+    if (process.env.TEST_TOG_SCREENSHOTS)
+      await download.saveAs(join(process.env.TEST_TOG_SCREENSHOTS, label + '.png'))
+    for (const width of [480, 320]) {
+      const { data, info } = await picture
+        .clone()
+        .resize(width)
+        .ensureAlpha()
+        .raw()
+        .toBuffer({ resolveWithObject: true })
+      expect(jsQR(new Uint8ClampedArray(data), info.width, info.height)?.data).toBe(url)
+    }
+  }
+  await sign(host, site.origin)
+  await home(host)
+  await capture('personal-download', await invite(host, 'b', 'bob@example.org'))
+  await closeSheet(host)
+  await capture('group-download', await invite(host))
+  const labels = await host.evaluate(() =>
+    (window as Window & { ticketLabels?: string[] }).ticketLabels?.join(' '),
+  )
+  expect(labels).toContain('仅限本人使用一次')
+  expect(labels).toContain('等管理员确认')
+  expect(labels).toContain('UTC+09:00')
+  expect(labels).not.toMatch(/@|成员二|\/join\//)
+})
+
+test('shared login, invite, approval and membership screens pass automatic accessibility checks', async ({
+  site,
+  device,
+  browserName,
+}) => {
+  test.skip(browserName !== 'chromium', 'Axe rules run in Chromium')
+  const host = await device('owner', 375, 812)
+  const guest = await device('bob', 320, 690)
+  const check = async (p: Page, label: string) => {
+    const result = await new AxeBuilder({ page: p })
+      .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+      .analyze()
+    expect
+      .soft(
+        result.violations.map((v) => [v.id, v.nodes.map((n) => [n.target, n.failureSummary])]),
+        label,
+      )
+      .toEqual([])
+  }
+  await host.emulateMedia({ reducedMotion: 'reduce' })
+  await guest.emulateMedia({ reducedMotion: 'reduce', colorScheme: 'dark' })
+  await host.goto(site.origin)
+  await expect(title(host, '这顿饭，一起记')).toBeVisible()
+  await check(host, 'login')
+  await host.getByRole('link', { name: '使用 ChatGPT 登录' }).click()
+  await home(host)
+  await check(host, 'member overview')
+  await host.locator('.invite-shortcut').click()
+  await expect(button(host, '生成邀请二维码')).toBeVisible()
+  await check(host, 'invite options')
+  await button(host, '生成邀请二维码').click()
+  const url = await codeFrom(host)
+  await check(host, 'group QR')
+  await sign(guest, url)
+  await guest.getByLabel('你的昵称').fill('新朋友')
+  await check(guest, 'guest request')
+  await button(guest, '提交申请').click()
+  await expect(title(guest, '已提交加入申请')).toBeVisible()
+  await check(guest, 'pending request')
+  await button(host, /加入申请/).click()
+  await expect(host.locator('.team-request')).toHaveCount(1)
+  await check(host, 'approval')
+  await button(host, /已加入/).click()
+  await expect(host.getByRole('link', { name: '退出当前账号' })).toBeVisible()
+  await check(host, 'members')
 })

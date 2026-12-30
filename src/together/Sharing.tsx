@@ -16,7 +16,7 @@ import {
   UserRoundPlus,
   UsersRound,
 } from 'lucide-react'
-import { toDataURL } from 'qrcode'
+import { inviteImages } from './inviteImage'
 import { Avatar, IconButton, InlineError, Segmented, Sheet, Spinner } from '../components/ui'
 import { useApp, useTask } from '../context'
 import { activeIds, errorText } from '../ledger'
@@ -102,7 +102,8 @@ function InviteCard({
   busy: boolean
 }) {
   const { tr, lang, member, toast } = useApp()
-  const [image, setImage] = useState('')
+  const [images, setImages] = useState<{ image: string; download: string }>()
+  const logo = useRef<HTMLImageElement>(null)
   const [error, setError] = useState('')
   const [manual, setManual] = useState(false)
   const url = link(secret)
@@ -112,14 +113,9 @@ function InviteCard({
     : tr('聚餐邀请码', 'Group invitation')
   useEffect(() => {
     let active = true
-    toDataURL(url, {
-      errorCorrectionLevel: 'M',
-      width: 840,
-      margin: 4,
-      color: { dark: '#202720', light: '#ffffff' },
-    })
+    inviteImages(url, !!secret.memberId, secret.expires, lang === 'en', logo.current)
       .then((data) => {
-        if (active) setImage(data)
+        if (active) setImages(data)
       })
       .catch(() => {
         if (active)
@@ -130,7 +126,7 @@ function InviteCard({
     return () => {
       active = false
     }
-  }, [url])
+  }, [url, secret.memberId, secret.expires, lang])
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(url)
@@ -167,13 +163,13 @@ function InviteCard({
       </button>
       <div className="invite-print">
         <div className="team-title">
-          <img src="/icons/mark.svg" alt="" width={29} height={29} />
+          <img ref={logo} src="/icons/mark.svg" alt="" width={29} height={29} />
           <h3>{title}</h3>
         </div>
-        {image ? (
+        {images ? (
           <img
             className="team-qr"
-            src={image}
+            src={images.image}
             alt={tr('加入账本二维码', 'Invitation QR code')}
             width={226}
             height={226}
@@ -209,8 +205,8 @@ function InviteCard({
           <Copy />
           {tr('复制链接', 'Copy link')}
         </button>
-        {image && (
-          <a download="Onigiri-Invitation.png" href={image} className="btn">
+        {images && (
+          <a download="Onigiri-Invitation.png" href={images.download} className="btn">
             <Download />
             {tr('保存图片', 'Save QR')}
           </a>
@@ -529,6 +525,7 @@ function Management({ initial }: { initial: View }) {
         ) : view === 'invite' ? (
           secret ? (
             <InviteCard
+              key={secret.id}
               secret={secret}
               busy={busy}
               revoke={() => action('revoke', secret.id)}
